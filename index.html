@@ -11,8 +11,10 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
   <script defer src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/ol-mapbox-style@12.5.0/dist/olms.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@turf/turf@7.4.0/turf.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/proj4@2.12.1/dist/proj4.js"></script>
+  <!-- The layer registry (compact JSON copy of layer-registry.yaml) downloads in parallel with the map libraries.
+       Turf.js is no longer render-blocking: it is loaded on demand (geometry QA / fallback engine) or when the page is idle. -->
+  <link rel="preload" href="layer-registry.json" as="fetch" crossorigin>
   <style>
     :root{--ink:#18293a;--muted:#718093;--line:#e5ebf0;--paper:#fff;--canvas:#f2f5f7;--navy:#1b3045;--blue:#2474d2;--blue-soft:#edf5ff;--teal:#139b8a;--red:#c94e55;--amber:#b77924;--shadow:0 12px 34px rgba(23,43,64,.13),0 2px 7px rgba(23,43,64,.06);--radius:13px}
     *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;font-family:Arial,"Segoe UI",sans-serif;color:var(--ink);background:var(--canvas)}button,input,select{font:inherit}button{cursor:pointer}#map{position:absolute;inset:0;background:#eaf0f2;direction:ltr}.ol-viewport{direction:ltr}.ol-control button{background:#fff!important;color:var(--ink)!important;border-radius:8px!important}.ol-zoom{right:18px!important;left:auto!important;top:18px!important;bottom:auto!important;background:transparent!important}.ol-attribution{right:18px!important;left:auto!important;bottom:7px!important;border-radius:8px!important;max-width:min(55vw,500px)}.ol-scale-line{display:none!important}
@@ -397,7 +399,27 @@ html,body{height:100%;height:100dvh}
     const $ = id => document.getElementById(id);
     const LIBS={shp:'https://cdn.jsdelivr.net/npm/shpjs@6.1.0/+esm',jszip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm',dxf:'https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/+esm',yaml:'https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/+esm'},libCache={};
     const loadLib=key=>libCache[key]??=import(LIBS[key]).catch(error=>{delete libCache[key];throw error;});
-    setTimeout(()=>Object.keys(LIBS).forEach(key=>loadLib(key).catch(()=>{})),3000);
+    const whenIdle=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:6000}):setTimeout(fn,3000);
+    // Turf.js (~120 KB) is only needed by geometry QA and by the fallback intersection engine, so it is not render-blocking.
+    const TURF_URL='https://cdn.jsdelivr.net/npm/@turf/turf@7.4.0/turf.min.js';
+    let turfPromise=null;
+    function ensureTurf(){
+      if(window.turf)return Promise.resolve(window.turf);
+      return turfPromise??=new Promise((resolve,reject)=>{
+        const script=document.createElement('script');script.src=TURF_URL;script.async=true;
+        script.onload=()=>window.turf?resolve(window.turf):reject(new Error('Turf.js לא נטען.'));
+        script.onerror=()=>{turfPromise=null;script.remove();reject(new Error('טעינת Turf.js נכשלה. בדקו את החיבור לאינטרנט.'));};
+        document.head.appendChild(script);
+      });
+    }
+    // Small persistent cache (per browser) for server metadata that rarely changes: WFS schemas, ArcGIS layer info.
+    const STORE_PREFIX='terracheck:v1:',STORE_TTL=7*24*3600*1000;
+    function storeGet(key){
+      try{const raw=localStorage.getItem(STORE_PREFIX+key);if(!raw)return null;const entry=JSON.parse(raw);
+        if(!entry||Date.now()-entry.t>STORE_TTL){localStorage.removeItem(STORE_PREFIX+key);return null;}return entry.v;}
+      catch{return null;}
+    }
+    function storeSet(key,value){try{localStorage.setItem(STORE_PREFIX+key,JSON.stringify({t:Date.now(),v:value}));}catch{}}
     const INPUT_COLOR = '#e8001c';   // the user's drawn / uploaded input: strong saturated red, reserved (no result colour is red)
     const PALETTE = ['#0b63ce','#009e7e','#7b3fd1','#d97400','#c4157a','#0089b8','#4e8f00','#35506e'];   // saturated enough to read over the basemap
     // EPSG:2039 with the EPSG default Israel 1993 -> WGS 84 seven-parameter transform (operation 9676).
@@ -412,6 +434,7 @@ html,body{height:100%;height:100dvh}
     const layers = new Map();
     // layer-registry.yaml is the single source of truth for remote services and layers (see loadRegistry()).
     const REGISTRY_URL = 'layer-registry.yaml';
+    const REGISTRY_JSON_URL = 'layer-registry.json';   // generated from the YAML by tools/registry_json.py; JSON.parse is ~20x faster than YAML
     const registry = { status: 'loading', error: '', providers: [], defs: new Map(), order: [] };
     const selectedKeys = new Set();          // registry layer keys chosen for analysis (independent of what is rendered)
     const expandedNodes = new Set();         // provider / service / group node ids that are open in the picker
@@ -591,8 +614,7 @@ html,body{height:100%;height:100dvh}
       vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(isInput?INPUT_Z:20+layers.size);map.addLayer(vectorLayer);
       const item={id,name:safeName(name),kind,color,geojson:normalized,source,layer:vectorLayer,...metadata};
       layers.set(id,item);
-      if(['SHAPEFILE','DXF','GEOJSON','DRAWING'].includes(kind))lastLocalLayerId=id;
-      refreshLayerUI(isCheckableLayer({kind})?id:null);
+      if(isInput){lastLocalLayerId=id;refreshLayerUI(id);}   // result layers do not change the input panel: skip the full refresh
       if(kind!=='REFERENCE'&&source.getFeatures().length)fitLayer(item);
       return item;
     }
@@ -601,7 +623,8 @@ html,body{height:100%;height:100dvh}
       const normalized={type:'FeatureCollection',features:fc.features.filter(f=>f&&f.type==='Feature').map((feature,index)=>({
         type:'Feature',id:`${item.id}-feature-${index+1}`,properties:{...(feature.properties||{}),_qaId:`${item.id}-feature-${index+1}`},geometry:feature.geometry??null
       }))};
-      item.source.clear(true);item.source.addFeatures(buildMapFeatures(normalized));item.geojson=normalized;Object.assign(item,metadata);refreshLayerUI();return item;
+      item.source.clear(true);item.source.addFeatures(buildMapFeatures(normalized));item.geojson=normalized;Object.assign(item,metadata);
+      if(isCheckableLayer(item))refreshLayerUI();return item;
     }
     function removeLayer(id,quiet=false){
       const item=layers.get(id);if(!item)return;
@@ -633,7 +656,7 @@ html,body{height:100%;height:100dvh}
       const hasFeatures=!!active&&active.geojson.features.length>0;
       const hasGeometry=!!active&&active.geojson.features.some(feature=>feature.geometry);
       $('runQc').disabled=!hasFeatures;
-      if(hasGeometry)loadGeosRuntime().catch(()=>{});   // start downloading the WASM engine while the user picks layers
+      if(hasGeometry){loadGeosRuntime().catch(()=>{});getGeosPool();}   // start downloading the WASM engine while the user picks layers
       $('applyIntersects').disabled=!hasGeometry||selectedKeys.size===0;
       $('activeInputName').textContent=active?`${active.name} · ${active.geojson.features.length.toLocaleString('he-IL')} ישויות`:'לא נבחר קלט';
       $('activeInputColor').disabled=!active;
@@ -1092,6 +1115,7 @@ html,body{height:100%;height:100dvh}
       const button=$('runQc'),item=layers.get(lastLocalLayerId);if(!item||!isCheckableLayer(item)){toast('יש לייבא קובץ או ליצור שרטוט לפני בדיקת גאומטריות.');return;}
       setBusy(button,true,'בודק…');
       try{
+        await ensureTurf();
         const issues=[],seen=new Map();let lastYield=performance.now();
         const addIssue=(feature,message,focusGeometry=null,severity='error')=>issues.push({layerId:item.id,featureId:feature.properties?._qaId,featureLabel:featureLabel(feature),message,focusGeometry,severity});
         const list=item.geojson.features;
@@ -1153,21 +1177,40 @@ html,body{height:100%;height:100dvh}
     });
 
     // טעינת קטלוגי השירותים הרשמיים בזמן ריצה – אין רשימת שכבות קבועה בקוד.
-    const MAX_INFLIGHT=12,slotWaiters=[];let inflight=0;
-    async function acquireSlot(){if(inflight<MAX_INFLIGHT){inflight++;return;}await new Promise(resolve=>slotWaiters.push(resolve));}
-    function releaseSlot(){const next=slotWaiters.shift();if(next)next();else inflight--;}
-    async function fetchText(url,label){await acquireSlot();try{return await fetchTextRaw(url,label);}finally{releaseSlot();}}
+    // Request limiter: at most HOST_INFLIGHT requests per server (gentle on public GIS servers) and GLOBAL_INFLIGHT overall.
+    // A single global queue made layers of fast servers wait behind a slow server; per-host slots keep them independent.
+    const HOST_INFLIGHT=6,GLOBAL_INFLIGHT=24,hostActive=new Map(),slotWaiters=[];let globalActive=0;
+    function hostOf(url){try{return new URL(url,location.href).host;}catch{return '';}}
+    function trySlot(host){
+      const used=hostActive.get(host)||0;
+      if(globalActive>=GLOBAL_INFLIGHT||used>=HOST_INFLIGHT)return false;
+      globalActive++;hostActive.set(host,used+1);return true;
+    }
+    async function acquireSlot(url){
+      const host=hostOf(url);
+      if(!trySlot(host))await new Promise(resolve=>slotWaiters.push({host,resolve}));
+      return host;
+    }
+    function releaseSlot(host){
+      globalActive--;const left=(hostActive.get(host)||1)-1;if(left)hostActive.set(host,left);else hostActive.delete(host);
+      for(let i=0;i<slotWaiters.length&&globalActive<GLOBAL_INFLIGHT;i++){
+        const waiter=slotWaiters[i];if(!trySlot(waiter.host))continue;
+        slotWaiters.splice(i--,1);waiter.resolve();
+      }
+    }
+    async function fetchText(url,label,body=null){const host=await acquireSlot(url);try{return await fetchTextRaw(url,label,body);}finally{releaseSlot(host);}}
     // Large geometry pages (e.g. GOVMAP: 1,000 heavy polygons ≈ 2–4 MB) can take longer than a fixed timeout to download even
     // though the server answers quickly. The request is therefore aborted only when no data arrives for `idleMs`
     // (server silent / stalled), or when the whole transfer exceeds `maxMs`.
     const REQUEST_IDLE_TIMEOUT=20000,REQUEST_MAX_TIME=120000;
-    async function fetchWithIdleTimeout(url,headers,idleMs=REQUEST_IDLE_TIMEOUT,maxMs=REQUEST_MAX_TIME){
+    // `body` (URLSearchParams) turns the request into a form POST — a CORS "simple" request, so no preflight is needed.
+    async function fetchWithIdleTimeout(url,headers,idleMs=REQUEST_IDLE_TIMEOUT,maxMs=REQUEST_MAX_TIME,body=null){
       const controller=new AbortController();let reason='';
       const abort=why=>()=>{reason=why;controller.abort();};
       let idle=setTimeout(abort('idle'),idleMs);const hard=setTimeout(abort('total'),maxMs);
       const alive=()=>{clearTimeout(idle);idle=setTimeout(abort('idle'),idleMs);};
       try{
-        const response=await fetch(url,{signal:controller.signal,headers});alive();
+        const response=await fetch(url,{signal:controller.signal,headers,...(body?{method:'POST',body}:{})});alive();
         let text;
         if(response.body?.getReader){
           const reader=response.body.getReader(),decoder=new TextDecoder(),parts=[];
@@ -1183,27 +1226,30 @@ html,body{height:100%;height:100dvh}
         ?`${label}: ההורדה נמשכה יותר מ-${REQUEST_MAX_TIME/1000} שניות. צמצמו את תחום הקלט.`
         :`${label}: השרת לא שלח נתונים במשך ${REQUEST_IDLE_TIMEOUT/1000} שניות (עומס או תקלה בשירות). נסו שוב.`;
     }
-    async function fetchTextRaw(url,label){
+    // Errors are tagged (network / timeout / httpStatus / auth / badFormat) so callers can tell "server unreachable"
+    // apart from "this request format is not supported" and avoid pointless retries.
+    const taggedError=(message,tags)=>Object.assign(new Error(message),tags);
+    async function fetchTextRaw(url,label,body=null){
       try{
-        const {response,text}=await fetchWithIdleTimeout(url,{Accept:'application/json, application/geo+json, application/xml, text/xml'});
-        if(!response.ok)throw new Error(`${label}: HTTP ${response.status}`);return text;
+        const {response,text}=await fetchWithIdleTimeout(url,{Accept:'application/json, application/geo+json, application/xml, text/xml'},REQUEST_IDLE_TIMEOUT,REQUEST_MAX_TIME,body);
+        if(!response.ok)throw taggedError(`${label}: HTTP ${response.status}`,{httpStatus:response.status});return text;
       }catch(error){
-        if(error.name==='AbortError')throw new Error(timeoutMessage(label,error));
-        if(error instanceof TypeError)throw new Error(`${label}: בקשת הרשת נכשלה. ייתכן שהשירות חסם CORS או שאינו זמין.`);
+        if(error.name==='AbortError')throw taggedError(timeoutMessage(label,error),{timeout:true});
+        if(error instanceof TypeError)throw taggedError(`${label}: בקשת הרשת נכשלה. ייתכן שהשירות חסם CORS או שאינו זמין.`,{network:true});
         throw error;
       }
     }
-    async function fetchJson(url,label){
-      const text=await fetchText(url,label);let data;
+    async function fetchJson(url,label,body=null){
+      const text=await fetchText(url,label,body);let data;
       try{data=JSON.parse(text);}catch{
         const xml=new DOMParser().parseFromString(text,'application/xml');
         const exception=xml.querySelector('ExceptionText,ServiceException,ows\\:ExceptionText');
-        throw new Error(exception?.textContent?.trim()||`${label}: השירות החזיר תשובה שאינה JSON.`);
+        throw taggedError(exception?.textContent?.trim()||`${label}: השירות החזיר תשובה שאינה JSON.`,{badFormat:true});
       }
       if(data.error){
         const code=Number(data.error.code),detail=[data.error.message,...(data.error.details||[])].filter(text=>text&&text!=='json').join('; ');
-        if([401,403,498,499].includes(code)||/token/i.test(detail))throw new Error(`${label}: השירות דורש הרשאה (token) ואינו זמין לשאילתה ציבורית.`);
-        throw new Error(`${label}: שגיאת שירות${code?` ${code}`:''}${detail?` – ${detail}`:' (ייתכן שהשכבה הוסרה או שמזהה השכבה ברישום אינו מעודכן)'}.`);
+        if([401,403,498,499].includes(code)||/token/i.test(detail))throw taggedError(`${label}: השירות דורש הרשאה (token) ואינו זמין לשאילתה ציבורית.`,{auth:true});
+        throw taggedError(`${label}: שגיאת שירות${code?` ${code}`:''}${detail?` – ${detail}`:' (ייתכן שהשכבה הוסרה או שמזהה השכבה ברישום אינו מעודכן)'}.`,{serviceCode:code});
       }
       return data;
     }
@@ -1225,7 +1271,7 @@ html,body{height:100%;height:100dvh}
             if(analyzable){
               const def={key,provider:p.id,providerName,serviceId:s.id,serviceName:s.name||s.id,protocol,name:l.name||String(l.id),geometry:l.geometry||null};
               if(protocol==='wfs')Object.assign(def,{typeName:String(l.id),endpoint:s.url,crsList:l.crs||[],spatialOperators:s.spatial_operators||[]});
-              else Object.assign(def,{layerId:l.id,url:`${String(s.url).replace(/\/+$/,'')}/${l.id}`});
+              else{const serviceUrl=String(s.url).replace(/\/+$/,'');Object.assign(def,{layerId:l.id,serviceUrl,serviceType:s.type,url:`${serviceUrl}/${l.id}`});}
               registry.defs.set(key,def);registry.order.push(key);
             }
             byId.set(String(l.id),node);
@@ -1246,9 +1292,15 @@ html,body{height:100%;height:100dvh}
       registry.status='loading';registry.error='';refreshRemoteCheckboxes();
       try{
         if(location.protocol==='file:')throw new Error('יש להגיש את האפליקציה דרך שרת HTTP (למשל GitHub Pages) כדי לקרוא את layer-registry.yaml.');
-        const [text,mod]=await Promise.all([fetchText(REGISTRY_URL,'layer-registry.yaml'),loadLib('yaml')]);
-        const parse=mod.load||mod.default?.load;if(typeof parse!=='function')throw new Error('מפענח YAML לא נטען.');
-        buildRegistry(parse(text));
+        let doc=null;
+        try{doc=JSON.parse(await fetchText(REGISTRY_JSON_URL,'layer-registry.json'));}
+        catch(error){console.warn('layer-registry.json unavailable, reading the YAML source:',error);}
+        if(!doc){
+          const [text,mod]=await Promise.all([fetchText(REGISTRY_URL,'layer-registry.yaml'),loadLib('yaml')]);
+          const parse=mod.load||mod.default?.load;if(typeof parse!=='function')throw new Error('מפענח YAML לא נטען.');
+          doc=parse(text);
+        }
+        buildRegistry(doc);
         registry.status='ready';
         $('appStatus').textContent=`רישום שכבות: ${registry.providers.length} ספקים, ${registry.defs.size.toLocaleString('he-IL')} שכבות לניתוח מרחבי`;
       }catch(error){
@@ -1257,6 +1309,8 @@ html,body{height:100%;height:100dvh}
         toast(`טעינת רישום השכבות נכשלה: ${registry.error}`,6000);
       }
       refreshRemoteCheckboxes();
+      // warm the on-demand libraries once the page has settled (import parsers, geometry QA)
+      whenIdle(()=>{for(const key of ['shp','jszip','dxf'])loadLib(key).catch(()=>{});ensureTurf().catch(()=>{});});
     }
     function padBbox(bbox){
       const dx=Math.max((bbox[2]-bbox[0])*.015,.0001),dy=Math.max((bbox[3]-bbox[1])*.015,.0001);
@@ -1272,7 +1326,7 @@ html,body{height:100%;height:100dvh}
       const boxes=[];
       for(const feature of item.geojson.features){
         if(!feature.geometry)continue;
-        try{const b=turf.bbox(feature);if(b.every(Number.isFinite)&&b[0]<=b[2]&&b[1]<=b[3])boxes.push(b);}catch{}
+        try{const b=geometryExtent(feature.geometry);if(b)boxes.push(b);}catch{}
       }
       if(!boxes.length)throw new Error(`לא ניתן לחשב תחום תקין לשכבה ${item.name}.`);
       const bbox=[Infinity,Infinity,-Infinity,-Infinity];   // plain loop: Math.min(...array) throws RangeError on very large inputs
@@ -1297,9 +1351,14 @@ html,body{height:100%;height:100dvh}
     // ═════════════════════════════════════════════════════════════════════════
     //  WFS fetch (BBOX-only, 4-step fallback) + GEOS prepared-geometry intersection
     // ═════════════════════════════════════════════════════════════════════════
-    const LAYER_CONCURRENCY=4;          // layers checked at the same time (3–4 is gentle on public GeoServers)
+    const LAYER_CONCURRENCY=8;          // layers checked at the same time; load on each server is capped separately by HOST_INFLIGHT
     const WFS_ATTEMPT_TIMEOUT=20000;    // ms without any data from the server before one WFS attempt is aborted (downloads may run longer)
     const WFS_SLIM_PROPERTIES=true;     // ask only for geometry + label fields when DescribeFeatureType is available
+    const WFS_TILE_BUDGET=80;           // max tile requests per layer when a capped WFS answer is split spatially
+    const WFS_TILE_MAX_DEPTH=8;         // max quadtree depth below the input extent
+    const ARCGIS_PAGE_SIZE=500;         // objectIds per feature request (capped by the layer's maxRecordCount)
+    const ARCGIS_SMALL_LAYER=200;       // up to this many candidates the layer metadata (maxRecordCount) is not needed
+    const ARCGIS_MAX_GET_URL=1800;      // longer ArcGIS queries are POSTed: IIS-hosted servers (incl. ArcGIS Online) answer 404 beyond ~2 KB
     const GEOS_URLS={
       core:'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/geos.esm.js',
       helpers:'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/helpers/geos.helpers.esm.js'
@@ -1430,7 +1489,7 @@ html,body{height:100%;height:100dvh}
       return geosRuntimePromise??=(async()=>{
         const [core,helpers]=await Promise.all([import(GEOS_URLS.core),import(GEOS_URLS.helpers)]);
         const geos=await core.default();
-        return {geos,toGeos:helpers.geojsonToGeosGeom};
+        return {geos,toGeos:helpers.geojsonToGeosGeom,fromGeos:helpers.geosGeomToGeojson};
       })().catch(error=>{geosRuntimePromise=null;throw error;});
     }
     // The input geometry is converted to GEOS and prepared ONCE per coordinate system, then reused for
@@ -1458,15 +1517,18 @@ html,body{height:100%;height:100dvh}
       }};
     }
     function createIntersectContext(runtime,inputFeatures){
-      const {geos,toGeos}=runtime,sets=new Map(),failed=new Set(),repaired=new Set(),report={closedRings:0};
+      const {geos,toGeos,fromGeos}=runtime,sets=new Map(),failed=new Set(),repaired=new Set(),report={closedRings:0};
+      let disposed=false;                                  // late callbacks (e.g. tiles still in flight after an error) must not touch freed memory
+      const rectPolygon=([x0,y0,x1,y1])=>({type:'Polygon',coordinates:[[[x0,y0],[x1,y0],[x1,y1],[x0,y1],[x0,y0]]]});
       const inputs=inputFeatures.map((feature,index)=>({feature,index})).filter(({feature})=>feature?.geometry&&!isEmptyGeometry(feature.geometry));
       const geosFrom=(geometry,rep)=>{const clean=cleanGeometry(geometry,rep);if(!clean)return 0;try{return toGeos(clean,geos)||0;}catch{return 0;}};
       function setFor(code){
         let set=sets.get(code);if(set)return set;
-        set={items:[],extent:[Infinity,Infinity,-Infinity,-Infinity]};sets.set(code,set);
+        set={items:[],extent:[Infinity,Infinity,-Infinity,-Infinity],projected:[]};sets.set(code,set);
         for(const {feature,index} of inputs){
           let geometry;try{geometry=reprojectGeometry(feature.geometry,'EPSG:4326',code);}catch{failed.add(index);continue;}
           const ext=geometryExtent(geometry);if(!ext){failed.add(index);continue;}
+          set.projected.push(geometry);
           let ptr=0,prep=0;
           try{
             ptr=geosFrom(geometry,code==='EPSG:4326'?report:null);if(!ptr){failed.add(index);continue;}
@@ -1489,10 +1551,61 @@ html,body{height:100%;height:100dvh}
       }
       return {
         prepare:setFor,
+        // input geometries in `code` (for the worker pool) — null when none of them is usable
+        projected(code){if(disposed)return null;const set=setFor(code);return set.items.length?set.projected:null;},
+        // Does the WGS84 rectangle touch any usable input geometry? Used to skip remote requests for areas the input
+        // does not reach. Errors answer true (fetch rather than risk missing data).
+        intersectsRect(rect){
+          if(disposed)return true;
+          const set=setFor('EPSG:4326');
+          if(!set.items.length)return true;
+          if(!boxesIntersect(rect,set.extent))return false;
+          const candidates=(set.grid?set.grid.query(rect):set.items).filter(item=>boxesIntersect(rect,item.ext));
+          if(!candidates.length)return false;
+          let ptr=0;
+          try{
+            ptr=toGeos(rectPolygon(rect),geos);if(!ptr)return true;
+            for(const item of candidates)if(geos.GEOSPreparedIntersects(item.prep,ptr)!==0)return true;   // 1 = hit, 2 = error → keep
+            return false;
+          }catch{return true;}
+          finally{if(ptr)geos.GEOSGeom_destroy(ptr);}
+        },
+        // Rectilinear polygon (union of grid cells touching the input) that covers every input geometry. Sent to ArcGIS
+        // instead of the bounding box when it is clearly smaller (lines, L-shapes, scattered features), so the server
+        // returns fewer candidates. Returns null when the plain bounding box is about as good.
+        footprintPolygon(bbox,{cells=12,minSaving=0.35}={}){
+          const w=bbox[2]-bbox[0],h=bbox[3]-bbox[1];
+          if(!(w>0&&h>0)||Math.max(w,h)<0.003||typeof geos.GEOSUnaryUnion!=='function'||!fromGeos)return null;
+          const aspect=(w*Math.cos((bbox[1]+bbox[3])/2*Math.PI/180))/h;
+          const nx=Math.max(1,Math.min(48,Math.round(cells*Math.sqrt(aspect)))),ny=Math.max(1,Math.min(48,Math.round(cells/Math.sqrt(aspect))));
+          const cw=w/nx,ch=h/ny,padX=cw*0.03,padY=ch*0.03,cellsOn=[];
+          for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+            const cell=[bbox[0]+i*cw-padX,bbox[1]+j*ch-padY,bbox[0]+(i+1)*cw+padX,bbox[1]+(j+1)*ch+padY];
+            if(this.intersectsRect(cell))cellsOn.push(cell);
+          }
+          if(!cellsOn.length||cellsOn.length>(1-minSaving)*nx*ny)return null;
+          let multi=0,union=0;
+          try{
+            multi=toGeos({type:'MultiPolygon',coordinates:cellsOn.map(cell=>rectPolygon(cell).coordinates)},geos);if(!multi)return null;
+            union=geos.GEOSUnaryUnion(multi);if(!union)return null;
+            const geometry=fromGeos(union,geos);
+            const polygons=geometry?.type==='Polygon'?[geometry.coordinates]:geometry?.type==='MultiPolygon'?geometry.coordinates:null;
+            if(!polygons?.length)return null;
+            const signedArea=ring=>{let s=0;for(let k=0;k<ring.length-1;k++)s+=ring[k][0]*ring[k+1][1]-ring[k+1][0]*ring[k][1];return s/2;};
+            const rings=[];
+            for(const polygon of polygons)polygon.forEach((ring,index)=>{   // Esri: outer rings clockwise, holes counter-clockwise
+              const r=ring.map(p=>[Number(p[0].toFixed(7)),Number(p[1].toFixed(7))]),area=signedArea(r);
+              rings.push((index===0)===(area>0)?r.reverse():r);
+            });
+            return {rings,cells:cellsOn.length,total:nx*ny};
+          }catch(error){console.warn('Input footprint unavailable:',error);return null;}
+          finally{if(union)geos.GEOSGeom_destroy(union);if(multi)geos.GEOSGeom_destroy(multi);}
+        },
         issues:()=>({total:inputs.length,failed:failed.size,usable:inputs.length-failed.size,repaired:repaired.size,closedRings:report.closedRings,
           failedSample:[...failed].slice(0,5).map(i=>featureLabel(inputFeatures[i])),repairedSample:[...repaired].slice(0,5).map(i=>featureLabel(inputFeatures[i]))}),
         // features: GeoJSON features already in coordinate system `code`; returns the ones that truly intersect.
         async filter(features,code){
+          if(disposed)throw new Error('הבדיקה הסתיימה.');
           const set=setFor(code),hits=[];let errors=0,unverified=0,closedRings=0,repairedCandidates=0,sliceStart=performance.now();
           if(!set.items.length)throw new Error('לא ניתן היה להמיר אף גאומטריית קלט לבדיקה, ולכן לא בוצעה בדיקת חיתוך.');
           const rep={closedRings:0};
@@ -1520,6 +1633,7 @@ html,body{height:100%;height:100dvh}
           return {features:hits,errors,unverified,closedRings,repairedCandidates};
         },
         dispose(){
+          disposed=true;
           for(const set of sets.values())for(const item of set.items){
             try{geos.GEOSPreparedGeom_destroy(item.prep);}catch{}    // prepared geometry first — it references the geometry
             try{geos.GEOSGeom_destroy(item.ptr);}catch{}
@@ -1527,6 +1641,155 @@ html,body{height:100%;height:100dvh}
           sets.clear();
         }
       };
+    }
+    // ── GEOS worker pool ──────────────────────────────────────────────────────
+    // The exact test of the downloaded candidates runs in Web Workers: the page stays responsive while large layers are
+    // checked, and several layers (or chunks of one large layer) are tested in parallel on different CPU cores.
+    // The workers run the same helper functions as the page (serialised below), so both paths give identical answers.
+    // If workers are unavailable, the main-thread context above is used as before.
+    const GEOS_WORKERS=Math.max(1,Math.min(4,(navigator.hardwareConcurrency||2)-1));
+    const GEOS_WORKER_CHUNK=1500;      // candidates per worker message
+    function geosWorkerSource(){
+      return `import initGeos from '${GEOS_URLS.core}';
+import {geojsonToGeosGeom as toGeos} from '${GEOS_URLS.helpers}';
+const extentMemo=new WeakMap();
+const isEmptyGeometry=${isEmptyGeometry};
+const cleanPos=${cleanPos};
+${cleanLine}
+${cleanRing}
+${cleanPolygon}
+${cleanMulti}
+${cleanGeometry}
+${geometryExtent}
+${boxesIntersect}
+${buildItemGrid}
+const geosReady=initGeos(),runs=new Map();
+function prepareSet(geos,geometries){
+  const set={items:[],extent:[Infinity,Infinity,-Infinity,-Infinity]};
+  for(const geometry of geometries){
+    const ext=geometryExtent(geometry);if(!ext)continue;
+    let ptr=0,prep=0;
+    try{
+      const clean=cleanGeometry(geometry,null);if(!clean)continue;
+      ptr=toGeos(clean,geos)||0;if(!ptr)continue;
+      if(geos.GEOSisValid(ptr)!==1){const fixed=geos.GEOSMakeValid(ptr);geos.GEOSGeom_destroy(ptr);ptr=fixed||0;if(!ptr)continue;}
+      prep=geos.GEOSPrepare(ptr);if(!prep)continue;
+      set.items.push({ext,ptr,prep});ptr=0;prep=0;
+      set.extent=[Math.min(set.extent[0],ext[0]),Math.min(set.extent[1],ext[1]),Math.max(set.extent[2],ext[2]),Math.max(set.extent[3],ext[3])];
+    }catch{}
+    finally{if(prep)geos.GEOSPreparedGeom_destroy(prep);if(ptr)geos.GEOSGeom_destroy(ptr);}
+  }
+  set.grid=buildItemGrid(set.items,set.extent);
+  return set;
+}
+function filterSet(geos,set,geometries){
+  if(!set.items.length)throw new Error('no usable input geometry');
+  const hits=[],rep={closedRings:0};let errors=0,unverified=0,repairedCandidates=0;
+  const geosFrom=g=>{const clean=cleanGeometry(g,rep);if(!clean)return 0;try{return toGeos(clean,geos)||0;}catch{return 0;}};
+  for(let i=0;i<geometries.length;i++){
+    const g=geometries[i];
+    if(!g||isEmptyGeometry(g))continue;
+    const ext=geometryExtent(g);
+    if(!ext){unverified++;hits.push(i);continue;}
+    if(!boxesIntersect(ext,set.extent))continue;
+    let ptr=0,hit=false;
+    try{
+      for(const item of (set.grid?set.grid.query(ext):set.items)){
+        if(!boxesIntersect(ext,item.ext))continue;
+        if(!ptr){ptr=geosFrom(g);if(!ptr){unverified++;hit=true;break;}}
+        let r=geos.GEOSPreparedIntersects(item.prep,ptr);
+        if(r===2){const fixed=geos.GEOSMakeValid(ptr);if(fixed){geos.GEOSGeom_destroy(ptr);ptr=fixed;repairedCandidates++;r=geos.GEOSPreparedIntersects(item.prep,ptr);}}
+        if(r===2){errors++;hit=true;break;}
+        if(r===1){hit=true;break;}
+      }
+    }finally{if(ptr)geos.GEOSGeom_destroy(ptr);}
+    if(hit)hits.push(i);
+  }
+  return {hits,errors,unverified,closedRings:rep.closedRings,repairedCandidates};
+}
+function disposeRun(geos,runId){
+  const run=runs.get(runId);if(!run)return;
+  for(const set of run.values())for(const item of set.items){try{geos.GEOSPreparedGeom_destroy(item.prep);}catch{}try{geos.GEOSGeom_destroy(item.ptr);}catch{}}
+  runs.delete(runId);
+}
+self.onmessage=async({data})=>{
+  const {id,type,runId,code}=data;
+  try{
+    const geos=await geosReady;let result=null;
+    if(type==='prepare'){if(!runs.has(runId))runs.set(runId,new Map());const run=runs.get(runId);if(!run.has(code))run.set(code,prepareSet(geos,data.geometries));}
+    else if(type==='filter'){const set=runs.get(runId)?.get(code);if(!set)throw new Error('input not prepared');result=filterSet(geos,set,data.geometries);}
+    else if(type==='dispose')disposeRun(geos,runId);
+    self.postMessage({id,ok:true,result});
+  }catch(error){self.postMessage({id,ok:false,error:String(error?.message||error)});}
+};`;
+    }
+    let geosPoolPromise=null,geosMessageId=0,geosRunSerial=0;
+    function workerCall(state,message){
+      return new Promise((resolve,reject)=>{
+        if(state.dead){reject(new Error('GEOS worker stopped.'));return;}
+        const id=++geosMessageId;state.pending.set(id,{resolve,reject});state.load++;
+        state.worker.postMessage({...message,id});
+      });
+    }
+    function getGeosPool(){
+      return geosPoolPromise??=(async()=>{
+        if(typeof Worker==='undefined')return null;
+        const url=URL.createObjectURL(new Blob([geosWorkerSource()],{type:'text/javascript'}));
+        const states=Array.from({length:GEOS_WORKERS},()=>{
+          const state={worker:new Worker(url,{type:'module'}),pending:new Map(),load:0,prepared:new Set(),dead:false};
+          state.worker.onmessage=({data})=>{
+            const task=state.pending.get(data.id);if(!task)return;
+            state.pending.delete(data.id);state.load--;
+            if(data.ok)task.resolve(data.result);else task.reject(new Error(data.error));
+          };
+          state.worker.onerror=event=>{
+            event.preventDefault?.();state.dead=true;
+            for(const task of state.pending.values())task.reject(new Error(`GEOS worker failed: ${event.message||'load error'}`));
+            state.pending.clear();
+          };
+          return state;
+        });
+        // every worker must load GEOS before the pool is used (a CDN or CSP problem → main-thread engine instead)
+        const ready=Promise.all(states.map(state=>workerCall(state,{type:'dispose',runId:0})));
+        await Promise.race([ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('GEOS workers did not start in time.')),30000))]);
+        const live=()=>states.filter(state=>!state.dead);
+        const send=(spatialFilter,code,geometries)=>{
+          const state=live().sort((a,b)=>a.load-b.load)[0];
+          if(!state)return Promise.reject(new Error('No GEOS worker is available.'));
+          const key=`${spatialFilter.runId}|${code}`;
+          if(!state.prepared.has(key)){   // messages are handled in order, so prepare always runs before this filter
+            const input=spatialFilter.geos.projected(code);
+            if(!input)return Promise.reject(new Error('לא ניתן היה להמיר אף גאומטריית קלט לבדיקה, ולכן לא בוצעה בדיקת חיתוך.'));
+            state.prepared.add(key);workerCall(state,{type:'prepare',runId:spatialFilter.runId,code,geometries:input}).catch(()=>{});
+          }
+          return workerCall(state,{type:'filter',runId:spatialFilter.runId,code,geometries});
+        };
+        return {
+          size:states.length,
+          // same contract as the main-thread context's filter(): {features, errors, unverified, closedRings, repairedCandidates}
+          async filter(spatialFilter,features,code){
+            if(!spatialFilter.geos.projected(code))throw new Error('לא ניתן היה להמיר אף גאומטריית קלט לבדיקה, ולכן לא בוצעה בדיקת חיתוך.');
+            const tasks=[];
+            for(let start=0;start<features.length;start+=GEOS_WORKER_CHUNK){
+              const geometries=features.slice(start,start+GEOS_WORKER_CHUNK).map(feature=>feature?.geometry??null);
+              tasks.push(send(spatialFilter,code,geometries).then(result=>({...result,start})));
+            }
+            const out={features:[],errors:0,unverified:0,closedRings:0,repairedCandidates:0};
+            for(const part of await Promise.all(tasks)){
+              for(const index of part.hits)out.features.push(features[part.start+index]);
+              out.errors+=part.errors;out.unverified+=part.unverified;out.closedRings+=part.closedRings;out.repairedCandidates+=part.repairedCandidates;
+            }
+            return out;
+          },
+          dispose(runId){
+            for(const state of live()){
+              const keys=[...state.prepared].filter(key=>key.startsWith(`${runId}|`));if(!keys.length)continue;
+              keys.forEach(key=>state.prepared.delete(key));
+              workerCall(state,{type:'dispose',runId}).catch(()=>{});
+            }
+          }
+        };
+      })().catch(error=>{console.warn('GEOS workers unavailable; the exact test runs on the main thread:',error);return null;});
     }
     // Returns {features, failed}: a feature that cannot be reprojected is COUNTED, never silently dropped.
     async function toWgs84(features,code){
@@ -1543,7 +1806,12 @@ html,body{height:100%;height:100dvh}
     async function exactIntersectCandidates(candidates,code,spatialFilter,bbox4326){
       const stats={fetched:candidates.length,errors:0,unverified:0,closedRings:0,reprojectFailed:0,repairedCandidates:0,skipped:0,engine:'geos'};
       if(spatialFilter?.geos){
-        const r=await spatialFilter.geos.filter(candidates,code);
+        let r=null;
+        if(spatialFilter.pool){
+          try{r=await spatialFilter.pool.filter(spatialFilter,candidates,code);stats.engine='geos-worker';}
+          catch(error){if(/לא ניתן היה להמיר/.test(error.message||''))throw error;console.warn('GEOS worker failed, testing on the main thread:',error);}
+        }
+        r??=await spatialFilter.geos.filter(candidates,code);
         stats.errors=r.errors;stats.unverified=r.unverified;stats.closedRings=r.closedRings;stats.repairedCandidates=r.repairedCandidates;
         const w=await toWgs84(r.features,code);stats.reprojectFailed=w.failed;
         return {features:w.features,stats};
@@ -1593,8 +1861,9 @@ html,body{height:100%;height:100dvh}
       throw new Error('רישום השכבות לא מפרסם עבור שכבה זו מערכת צירים נתמכת (EPSG:2039 / 3857 / 4326).');
     }
     function buildWfsUrl(endpoint,def,variant,crs,extent,{propertyName=null,startIndex=0,limit=MAX_REMOTE_FEATURES+1}={}){
-      const url=new URL(endpoint),p=url.searchParams;
-      const bbox=extent.map(n=>Number(n.toFixed(crs.decimals))).join(',')+(variant.bboxCrs?`,${crs.srsName}`:'');
+      const url=new URL(endpoint),p=url.searchParams,f=10**crs.decimals;
+      // rounded outwards, so adjacent tiles never leave a sliver between them
+      const bbox=extent.map((n,i)=>(i<2?Math.floor(n*f):Math.ceil(n*f))/f).map(n=>n.toFixed(crs.decimals)).join(',')+(variant.bboxCrs?`,${crs.srsName}`:'');
       p.set('service','WFS');p.set('version',variant.version);p.set('request','GetFeature');
       p.set(variant.typeParam,def.typeName);p.set('srsName',crs.srsName);p.set('bbox',bbox);
       if(variant.json)p.set('outputFormat','application/json');   // GML attempt omits it → server default (GML)
@@ -1604,7 +1873,7 @@ html,body{height:100%;height:100dvh}
       return url.toString();
     }
     async function wfsRequest(url,label){
-      await acquireSlot();
+      const host=await acquireSlot(url);
       try{
         const {response,text}=await fetchWithIdleTimeout(url,{Accept:'application/json, application/geo+json, application/gml+xml, text/xml, */*;q=0.5'},WFS_ATTEMPT_TIMEOUT);
         return {ok:response.ok,status:response.status,text};
@@ -1612,7 +1881,7 @@ html,body{height:100%;height:100dvh}
         if(error.name==='AbortError'){const e=new Error(timeoutMessage(label,error));e.fatal=true;e.code='TIMEOUT';throw e;}
         if(error instanceof TypeError){const e=new Error(`${label}: בקשת הרשת נכשלה. ייתכן שהשירות חסם CORS או שאינו זמין.`);e.fatal=true;e.code='NETWORK';throw e;}
         throw error;
-      }finally{releaseSlot();}
+      }finally{releaseSlot(host);}
     }
     // Many servers answer HTTP 200 with an XML exception body — look for it before anything else.
     function wfsDetectException(text){
@@ -1649,32 +1918,64 @@ html,body{height:100%;height:100dvh}
       if(/<\s*(?:[\w.-]+:)?FeatureCollection\b/i.test(head))return parseGmlFeatures(text);   // also covers servers that ignore outputFormat
       throw new Error('התשובה אינה JSON או GML של WFS.');
     }
-    const featureKey=f=>f.id!==undefined&&f.id!==null?`id:${f.id}`:`g:${JSON.stringify(f.properties||{})}|${(geometryExtent(f.geometry)||[]).join(',')}`;
+    // Identity of a WFS feature for de-duplication. Feature ids are deliberately NOT used: some servers (GOVMAP) generate a new
+    // id on every request, so the same feature returned twice (overlapping tiles, a repeated page) would look like two features.
+    const featureContentKey=f=>`${JSON.stringify(f.geometry??null)}|${JSON.stringify(f.properties||{})}`;
     function wfsLimitError(count){
       const limit=MAX_REMOTE_FEATURES.toLocaleString('he-IL');
       const error=new Error(`${count?`השירות מצא ${count.toLocaleString('he-IL')} ישויות`:`השירות החזיר יותר מ-${limit} ישויות`} – מעל מגבלת הסריקה (${limit}). צמצמו את תחום הקלט.`);
       error.code='REMOTE_LIMIT';error.fatal=true;return error;
     }
-    async function wfsSchemaInfo(def,endpoint){
-      if(def.schemaInfo)return def.schemaInfo;
-      const info={geometryField:def.geometryField||null,fields:[]};
-      try{
-        const url=new URL(endpoint);
-        url.searchParams.set('service','WFS');url.searchParams.set('version','2.0.0');url.searchParams.set('request','DescribeFeatureType');url.searchParams.set('typeNames',def.typeName);
-        const res=await wfsRequest(url.toString(),`${def.providerName} · ${def.name} (סכמה)`);
-        if(res.ok&&!wfsDetectException(res.text)){
-          const xml=new DOMParser().parseFromString(res.text,'application/xml');
-          if(!xml.querySelector('parsererror')){
-            for(const element of xml.getElementsByTagNameNS('http://www.w3.org/2001/XMLSchema','element')){
-              const name=element.getAttribute('name')||'',type=element.getAttribute('type')||'';
-              if(!name||name.toLowerCase()==='boundedby'||element.parentElement?.localName!=='sequence')continue;
-              if(/gml:.*(?:Geometry|Point|Curve|Surface|Polygon|LineString|Multi)/i.test(type)||/AbstractGeometry/i.test(element.getAttribute('ref')||''))info.geometryField??=name;
-              else info.fields.push(name);
-            }
-          }
+    // XSD from DescribeFeatureType (one or several feature types) → Map(typeName → {geometryField, fields}).
+    function parseWfsSchemas(text){
+      const out=new Map(),xml=new DOMParser().parseFromString(text,'application/xml');
+      if(xml.querySelector('parsererror'))return out;
+      const XS='http://www.w3.org/2001/XMLSchema',local=value=>String(value||'').split(':').pop();
+      const byName=new Map(),byNode=new Map();
+      for(const complexType of xml.getElementsByTagNameNS(XS,'complexType')){
+        const info={geometryField:null,fields:[]};
+        for(const element of complexType.getElementsByTagNameNS(XS,'element')){
+          const name=element.getAttribute('name')||'',type=element.getAttribute('type')||'';
+          if(!name||name.toLowerCase()==='boundedby'||element.parentElement?.localName!=='sequence')continue;
+          if(/gml:.*(?:Geometry|Point|Curve|Surface|Polygon|LineString|Multi)/i.test(type)||/AbstractGeometry/i.test(element.getAttribute('ref')||''))info.geometryField??=name;
+          else info.fields.push(name);
         }
-      }catch(error){console.warn('DescribeFeatureType failed:',def.typeName,error);}
-      def.schemaInfo=info;return info;
+        byNode.set(complexType,info);if(complexType.getAttribute('name'))byName.set(complexType.getAttribute('name'),info);
+      }
+      for(const element of xml.documentElement?.children||[]){
+        if(element.namespaceURI!==XS||element.localName!=='element'||!element.getAttribute('name'))continue;
+        const inline=element.getElementsByTagNameNS(XS,'complexType')[0];
+        const info=element.getAttribute('type')?byName.get(local(element.getAttribute('type'))):byNode.get(inline);
+        if(info)out.set(element.getAttribute('name'),info);
+      }
+      if(!out.size&&byNode.size===1)out.set('*',[...byNode.values()][0]);   // single type without a top-level element
+      return out;
+    }
+    const schemaKey=def=>`dft:${def.endpoint}|${def.typeName}`;
+    const schemaFrom=(map,def)=>map.get(def.typeName)||map.get(String(def.typeName).split(':').pop())||map.get('*')||null;
+    function describeFeatureTypeUrl(endpoint,typeNames){
+      const url=new URL(endpoint);
+      url.searchParams.set('service','WFS');url.searchParams.set('version','2.0.0');url.searchParams.set('request','DescribeFeatureType');url.searchParams.set('typeNames',typeNames.join(','));
+      return url.toString();
+    }
+    // Schemas of all selected WFS layers are requested together when the check starts (while GEOS prepares the input), instead
+    // of one at a time just before each layer's GetFeature. They are kept in localStorage, so later runs skip the request.
+    // (Multi-type DescribeFeatureType would save requests, but GOVMAP rejects it.)
+    function prefetchWfsSchemas(defs){for(const def of defs)if(def?.protocol==='wfs'&&def.endpoint)wfsSchemaInfo(def,def.endpoint).catch(()=>{});}
+    function wfsSchemaInfo(def,endpoint){
+      if(def.schemaInfo)return Promise.resolve(def.schemaInfo);
+      return def.schemaPromise??=(async()=>{
+        const cached=storeGet(schemaKey(def));if(cached)return def.schemaInfo=cached;
+        const info={geometryField:def.geometryField||null,fields:[]};
+        try{
+          const res=await wfsRequest(describeFeatureTypeUrl(endpoint,[def.typeName]),`${def.providerName} · ${def.name} (סכמה)`);
+          if(res.ok&&!wfsDetectException(res.text)){
+            const found=schemaFrom(parseWfsSchemas(res.text),def);
+            if(found){info.geometryField=found.geometryField||info.geometryField;info.fields=found.fields;if(info.geometryField)storeSet(schemaKey(def),info);}
+          }
+        }catch(error){console.warn('DescribeFeatureType failed:',def.typeName,error);}
+        return def.schemaInfo=info;
+      })().finally(()=>{delete def.schemaPromise;});
     }
     function wfsPropertyName(info){
       if(!WFS_SLIM_PROPERTIES||!info?.geometryField)return null;
@@ -1688,8 +1989,104 @@ html,body{height:100%;height:100dvh}
       if(!res.ok)throw new Error(`HTTP ${res.status}`);
       return parseWfsPayload(res.text);
     }
-    // Returns {features, crs, variant, numberMatched, unverified} with features in the CRS the server really used.
-    async function fetchWfsFeatures(def,endpoint,crs,bbox4326,{propertyName=null}={}){
+    // Does a WGS84 rectangle reach the input? Rectangles are padded (2 % of their size, ≥ ~1 m) so that the small difference
+    // between straight edges in WGS84 and in the server's projected CRS can never exclude a tile that is needed.
+    function inputTouchTest(spatialFilter){
+      if(!spatialFilter)return null;
+      if(spatialFilter._touches)return spatialFilter._touches;
+      const geos=spatialFilter.geos,boxes=geos?null:(spatialFilter.features||[]).map(f=>geometryExtent(f.geometry)).filter(Boolean);
+      if(!geos&&!boxes.length)return null;
+      return spatialFilter._touches=rect=>{
+        const px=Math.max((rect[2]-rect[0])*0.02,1e-5),py=Math.max((rect[3]-rect[1])*0.02,1e-5),padded=[rect[0]-px,rect[1]-py,rect[2]+px,rect[3]+py];
+        return geos?geos.intersectsRect(padded):boxes.some(box=>boxesIntersect(box,padded));
+      };
+    }
+    // The server capped its answer (numberMatched > features returned). Paging with startIndex is not reliable — GOVMAP
+    // ignores it and silently returns the first page again — so the extent is split into quadtree tiles that each fit under
+    // the cap. Only tiles that reach the input are requested; features on tile borders are de-duplicated.
+    // When even the total exceeds the scan limit, tiles are first COUNTED (GetFeature with maxFeatures=1 still reports
+    // numberMatched), so a layer that is too dense near the input fails before anything big is downloaded.
+    async function fetchWfsTiles(ctx,root,matched,cap){
+      const {def,endpoint,variant,crs,label,propertyName,fix}=ctx,touches=ctx.touches||(()=>true);
+      const quarters=r=>{const mx=(r[0]+r[2])/2,my=(r[1]+r[3])/2;return [[r[0],r[1],mx,my],[mx,r[1],r[2],my],[r[0],my,mx,r[3]],[mx,my,r[2],r[3]]];};
+      const split=(rect,levels)=>{let list=[rect];for(let d=0;d<levels;d++)list=list.flatMap(quarters).filter(touches);return list;};
+      const levelsFor=(count,limit)=>Math.max(1,Math.ceil(Math.log(count*1.5/Math.max(1,limit))/Math.log(4)));   // aim at ~2/3 of the cap per tile
+      let requests=0,active=0,failed=null;const queue=[];
+      const stop=error=>{failed??=Object.assign(error,{fatal:true});throw failed;};
+      // at most 3 tile requests of this layer at a time, so one dense layer cannot take every connection to the server
+      const request=async options=>{
+        if(failed)throw failed;
+        if(++requests>WFS_TILE_BUDGET)stop(new Error(`השכבה צפופה מדי סביב הקלט (נדרשות יותר מ-${WFS_TILE_BUDGET} בקשות). צמצמו את תחום הקלט.`));
+        if(active>=3)await new Promise(resolve=>queue.push(resolve));
+        active++;
+        try{if(failed)throw failed;const page=await wfsFetchPage(def,endpoint,variant,crs,transformExtentFrom4326(options.rect,crs.code),label,{propertyName,limit:options.limit});fix(page.features);return page;}
+        catch(error){stop(error);}
+        finally{active--;queue.shift()?.();}
+      };
+      const seen=new Set(),out=[];
+      const collect=features=>{
+        for(const f of features){const key=featureContentKey(f);if(seen.has(key))continue;seen.add(key);out.push(f);}
+        if(out.length>MAX_REMOTE_FEATURES)stop(wfsLimitError(null));
+      };
+      const fetchTile=async(rect,depth)=>{
+        const page=await request({rect});
+        if(page.numberMatched!==null&&page.features.length<page.numberMatched){       // still capped: split further
+          if(depth>=WFS_TILE_MAX_DEPTH)stop(new Error(`טעינת השכבה לא הושלמה: השרת מגביל כל תשובה ל-${page.features.length.toLocaleString('he-IL')} ישויות גם באזור קטן.`));
+          const levels=levelsFor(page.numberMatched,page.features.length);
+          await Promise.all(split(rect,levels).map(child=>fetchTile(child,depth+levels)));
+          return;
+        }
+        collect(page.features);
+      };
+      let leaves;
+      if(matched<=MAX_REMOTE_FEATURES){
+        const levels=levelsFor(matched,cap);
+        leaves=split(root,levels).map(rect=>({rect,depth:levels}));
+      }else{
+        leaves=[];let frontier=split(root,1).map(rect=>({rect,depth:1}));
+        while(frontier.length){
+          const counts=await Promise.all(frontier.map(tile=>request({rect:tile.rect,limit:1}).then(page=>page.numberMatched)));
+          const next=[];let pending=0;
+          frontier.forEach((tile,i)=>{
+            const n=counts[i];
+            if(n===0)return;                                                          // nothing there
+            if(n===null||n<=cap){leaves.push({...tile,n});return;}                    // fits (or unknown: fetched and checked)
+            if(tile.depth>=WFS_TILE_MAX_DEPTH)stop(new Error(`טעינת השכבה לא הושלמה: השרת מגביל כל תשובה ל-${cap.toLocaleString('he-IL')} ישויות גם באזור קטן.`));
+            const levels=levelsFor(n,cap);pending+=n;
+            for(const rect of split(tile.rect,levels))next.push({rect,depth:tile.depth+levels});
+          });
+          // tiles that already fit hold `settled` features: stop (before downloading) as soon as that is too many
+          const settled=leaves.reduce((sum,tile)=>sum+(tile.n||0),0);
+          if(settled>MAX_REMOTE_FEATURES)stop(wfsLimitError(settled));
+          // everything left is known to fit under the limit: no need to keep counting — capped tiles split themselves
+          if(settled+pending<=MAX_REMOTE_FEATURES){leaves.push(...next);break;}
+          frontier=next;
+        }
+      }
+      await Promise.all(leaves.map(tile=>fetchTile(tile.rect,tile.depth)));
+      console.debug(`[TerraCheck] ${def.name}: capped answer (${matched} > ${cap}) → ${requests} tile requests → ${out.length} features`);
+      return out;
+    }
+    // No total count: a server may have silently capped the page, so ask for the next page — more features → keep going;
+    // empty page → complete; the same features again (startIndex ignored) or an error → completeness cannot be verified.
+    async function probeWfsCompleteness(ctx,extent,first){
+      const {def,endpoint,variant,crs,label,propertyName,fix}=ctx,all=first.slice(),seen=new Set(all.map(featureContentKey));
+      let probeFailed=false,start=first.length;
+      for(;;){
+        let page=null;
+        try{page=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName,startIndex:start,limit:Math.max(first.length,1)});}
+        catch(error){if(error.fatal)throw error;probeFailed=true;break;}
+        fix(page.features);
+        if(!page.features.length)break;                                     // genuine end of data
+        let added=0;for(const f of page.features){const key=featureContentKey(f);if(seen.has(key))continue;seen.add(key);all.push(f);added++;}
+        if(!added){probeFailed=true;break;}                                 // the same page again: startIndex unsupported
+        if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(null);
+        start+=page.features.length;
+      }
+      return {features:all,incomplete:probeFailed?`השרת לא דיווח על מספר הישויות הכולל ואינו תומך בדפדוף, ולכן לא ניתן לאמת שהתקבלו כל ${all.length.toLocaleString('he-IL')} הישויות. ייתכן שהתוצאות חלקיות.`:''};
+    }
+    // Returns {features, crs, variant, numberMatched, unverified, incomplete} with features in the CRS the server really used.
+    async function fetchWfsFeatures(def,endpoint,crs,bbox4326,{propertyName=null,touches=null}={}){
       const label=`${def.providerName} · ${def.name}`,extent=transformExtentFrom4326(bbox4326,crs.code),state=wfsState(endpoint);
       const preferred=WFS_VARIANTS.find(v=>v.id===state.preferred);
       const order=preferred?[preferred,...WFS_VARIANTS.filter(v=>v!==preferred)]:WFS_VARIANTS;
@@ -1701,7 +2098,6 @@ html,body{height:100%;height:100dvh}
           const fix=list=>{if(sniff.swap)for(const f of list)swapGeometryXY(f.geometry);};
           fix(payload.features);
           const all=payload.features,matched=payload.numberMatched;
-          if(matched!==null&&matched>MAX_REMOTE_FEATURES)throw wfsLimitError(matched);
           if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(null);
           // BBOX sanity: a server that misread the BBOX (wrong CRS/axis) returns mostly features outside it. A few stray features are
           // harmless — the exact GEOS test removes them — so only a clear majority outside counts as 'misread'.
@@ -1713,39 +2109,13 @@ html,body{height:100%;height:100dvh}
           // A 4-coordinate BBOX has no CRS of its own, so servers disagree on its meaning. An empty answer from a
           // variant that has never produced data on this server is therefore re-checked with an explicit-CRS BBOX.
           if(all.length===0&&!variant.bboxCrs&&!state.trusted.has(variant.id)){unverifiedEmpty=variant;continue;}
-          if(matched!==null&&all.length>0&&all.length<matched){          // server capped the page → page through the rest
-            const seen=new Set(all.map(featureKey)),pageSize=all.length;
-            for(let start=all.length;all.length<matched;start=all.length){
-              const page=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName,startIndex:start,limit:pageSize});
-              fix(page.features);let added=0;
-              for(const f of page.features){const key=featureKey(f);if(seen.has(key))continue;seen.add(key);all.push(f);added++;}
-              if(!added)break;
-              if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(matched);
-            }
-            if(all.length<matched){const e=new Error(`טעינת השכבה לא הושלמה (${all.length} מתוך ${matched} ישויות).`);e.fatal=true;throw e;}
-          }
-          // Completeness. With a total count we page until it is reached (above). Without one a server may have silently capped
-          // the page, so ask for the next page: more features → keep going; empty page → complete; the same page again
-          // (startIndex ignored) or an error → completeness cannot be verified and the user is warned.
-          let incomplete='';
-          if(matched===null&&all.length>0){
-            const seen=new Set(all.map(featureKey));let probeFailed=false,start=all.length;
-            for(let pages=0;;pages++){
-              let page=null;
-              try{page=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName,startIndex:start,limit:Math.max(all.length,1)});}
-              catch(error){if(error.fatal)throw error;probeFailed=true;break;}
-              fix(page.features);
-              if(!page.features.length)break;                                   // genuine end of data
-              let added=0;for(const f of page.features){const key=featureKey(f);if(seen.has(key))continue;seen.add(key);all.push(f);added++;}
-              if(!added){probeFailed=true;break;}                               // server repeats the same page: startIndex unsupported
-              if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(null);
-              start=all.length;
-            }
-            if(probeFailed)incomplete=`השרת לא דיווח על מספר הישויות הכולל ואינו תומך בדפדוף, ולכן לא ניתן לאמת שהתקבלו כל ${all.length.toLocaleString('he-IL')} הישויות. ייתכן שהתוצאות חלקיות.`;
-          }
-          if(all.length>0)state.trusted.add(variant.id);
-          if(all.length>0||variant.bboxCrs)state.preferred=variant.id;
-          return {features:all,crs:sniff.code,variant:variant.id,numberMatched:matched,unverified:false,incomplete};
+          const ctx={def,endpoint,variant,crs,label,propertyName,fix,touches};
+          let features=all,incomplete='';
+          if(matched!==null&&all.length>0&&all.length<matched)features=await fetchWfsTiles(ctx,bbox4326,matched,all.length);
+          else if(matched===null&&all.length>0)({features,incomplete}=await probeWfsCompleteness(ctx,extent,all));
+          if(features.length>0)state.trusted.add(variant.id);
+          if(features.length>0||variant.bboxCrs)state.preferred=variant.id;
+          return {features,crs:sniff.code,variant:variant.id,numberMatched:matched,unverified:false,incomplete};
         }catch(error){
           if(error.fatal)throw error;
           failures.push(`${variant.id}: ${error.message||error}`);
@@ -1759,13 +2129,13 @@ html,body{height:100%;height:100dvh}
     }
     async function queryWfs(def,bbox,spatialFilter){
       const endpoint=def.endpoint;if(!endpoint)throw new Error('כתובת שירות ה-WFS חסרה ברישום השכבות.');
-      const started=performance.now(),crs=pickWfsCrs(def);
+      const started=performance.now(),crs=pickWfsCrs(def),touches=inputTouchTest(spatialFilter);
       const propertyName=WFS_SLIM_PROPERTIES?wfsPropertyName(await wfsSchemaInfo(def,endpoint)):null;
       let fetched;
-      try{fetched=await fetchWfsFeatures(def,endpoint,crs,bbox,{propertyName});}
+      try{fetched=await fetchWfsFeatures(def,endpoint,crs,bbox,{propertyName,touches});}
       catch(error){
         if(!error.propertyRelated)throw error;                           // only when the server complained about properties — otherwise a retry is pure waste
-        fetched=await fetchWfsFeatures(def,endpoint,crs,bbox,{propertyName:null});
+        fetched=await fetchWfsFeatures(def,endpoint,crs,bbox,{propertyName:null,touches});
       }
       const outcome=await exactIntersectCandidates(fetched.features,fetched.crs,spatialFilter,bbox);
       const queryNote=describeIntersectStats(outcome.stats,{unverified:fetched.unverified,incomplete:fetched.incomplete});
@@ -1775,6 +2145,7 @@ html,body{height:100%;height:100dvh}
     }
 
     async function exactFilterRemoteFeatures(fc,filter,bboxLimit=null){
+      const turf=await ensureTurf();
       const local=(filter?.features||[]).filter(feature=>feature?.geometry);
       if(filter&&!local.length)throw new Error('בשכבת הסינון לא נמצאו גאומטריות תקינות.');
       const operation=filter?(filter.originalOperation||filter.operation):null;
@@ -1804,59 +2175,150 @@ html,body{height:100%;height:100dvh}
       if(predicateErrors)throw new Error(`בדיקת החיתוך נכשלה עבור ${predicateErrors.toLocaleString('he-IL')} זוגות גאומטריות. בדקו את תקינות שכבת הקלט.`);
       return {type:'FeatureCollection',features};
     }
-    function arcgisQueryUrl(layerUrl,params){const url=new URL(`${layerUrl}/query`);Object.entries(params).forEach(([key,value])=>url.searchParams.set(key,typeof value==='string'?value:JSON.stringify(value)));return url.toString();}
-    async function fetchArcgisChunk(layerUrl,ids,baseParams){
-      const params={...baseParams,objectIds:ids.join(','),outFields:'*',returnGeometry:'true',outSR:'4326',geometryPrecision:'6',f:'geojson'};
-      try{
-        let data;
-        try{
-          data=await fetchJson(arcgisQueryUrl(layerUrl,params),'שאילתת ArcGIS');
-          if(!Array.isArray(data.features))throw new Error('תשובת GeoJSON של שירות ArcGIS אינה כוללת מערך ישויות.');
-        }catch(geoJsonError){
-          const jsonParams={...params,f:'json'};
-          const esri=await fetchJson(arcgisQueryUrl(layerUrl,jsonParams),'שאילתת ArcGIS בפורמט JSON');
-          if(!Array.isArray(esri.features))throw geoJsonError;
-          if(esri.exceededTransferLimit&&ids.length>1){const middle=Math.ceil(ids.length/2);return [...await fetchArcgisChunk(layerUrl,ids.slice(0,middle),baseParams),...await fetchArcgisChunk(layerUrl,ids.slice(middle),baseParams)];}
-          if(esri.exceededTransferLimit)throw new Error('ישות יחידה חורגת ממגבלת השירות.');
-          const spatialRef=esri.spatialReference||esri.features.find(feature=>feature.geometry?.spatialReference)?.geometry?.spatialReference||null;
-          let sourceCrs='EPSG:4326';
-          if(spatialRef){
-            const wkid=Number(spatialRef.latestWkid||spatialRef.wkid);
-            if(wkid===102100||wkid===102113||wkid===900913)sourceCrs='EPSG:3857';
-            else if(Number.isFinite(wkid))sourceCrs=parseCrsName(`EPSG:${wkid}`);
-            else throw new Error('תשובת ArcGIS בפורמט EsriJSON לא פרסמה WKID מוכר.');
-          }
-          const features=esriJsonFormat.readFeatures(esri,{dataProjection:sourceCrs,featureProjection:'EPSG:4326'});
-          const converted=geojsonFormat.writeFeaturesObject(features,{dataProjection:'EPSG:4326',featureProjection:'EPSG:4326'});
-          assertWgs84Range(converted,'תשובת ArcGIS');
-          return converted.features;
-        }
-        if(data.exceededTransferLimit&&ids.length>1){const middle=Math.ceil(ids.length/2);return [...await fetchArcgisChunk(layerUrl,ids.slice(0,middle),baseParams),...await fetchArcgisChunk(layerUrl,ids.slice(middle),baseParams)];}
-        if(data.exceededTransferLimit)throw new Error('ישות יחידה חורגת ממגבלת השירות.');
-        return normalizeRemoteGeoJSON(data,'EPSG:4326').features;
-      }catch(error){if(ids.length>1&&/transfer|limit|מגבלת/i.test(error.message||'')){const middle=Math.ceil(ids.length/2);return [...await fetchArcgisChunk(layerUrl,ids.slice(0,middle),baseParams),...await fetchArcgisChunk(layerUrl,ids.slice(middle),baseParams)];}throw error;}
+    // ── ArcGIS REST ───────────────────────────────────────────────────────────
+    function arcgisBody(params){const body=new URLSearchParams();for(const [key,value] of Object.entries(params))body.set(key,typeof value==='string'?value:JSON.stringify(value));return body;}
+    // GET when short (cache-friendly), otherwise a form POST. IIS-hosted servers — ArcGIS Online included — answer HTTP 404 to
+    // query strings over ~2 KB, which used to fail every layer with more than ~350 candidates (500 objectIds per page).
+    function arcgisQuery(url,params,label){
+      const body=arcgisBody(params),get=`${url}?${body}`;
+      return get.length<=ARCGIS_MAX_GET_URL?fetchJson(get,label):fetchJson(url,label,body);
     }
-    async function queryArcgis(def,bbox){
-      const metadataUrl=new URL(def.url);metadataUrl.searchParams.set('f','pjson');
-      const idsPromise=fetchJson(arcgisQueryUrl(def.url,{where:'1=1',geometry:JSON.stringify({xmin:bbox[0],ymin:bbox[1],xmax:bbox[2],ymax:bbox[3],spatialReference:{wkid:4326}}),geometryType:'esriGeometryEnvelope',spatialRel:'esriSpatialRelIntersects',inSR:'4326',returnIdsOnly:'true',returnGeometry:'false',f:'json'}),`איתור מזהי ישויות · ${def.name}`);
-      idsPromise.catch(()=>{});
-      const metadata=def.metaCache||(def.metaCache=await fetchJson(metadataUrl.toString(),`מטא־נתוני השכבה · ${def.name}`));
-      if(metadata.error)throw new Error(metadata.error.message||'לא ניתן לקרוא את פרטי השכבה.');
-      if(metadata.type==='Table'||!metadata.geometryType)throw new Error('השכבה שנבחרה אינה שכבה גאומטרית הניתנת לניתוח.');
-      const geometry={xmin:bbox[0],ymin:bbox[1],xmax:bbox[2],ymax:bbox[3],spatialReference:{wkid:4326}};
-      const baseParams={where:'1=1',geometry:JSON.stringify(geometry),geometryType:'esriGeometryEnvelope',spatialRel:'esriSpatialRelIntersects',inSR:'4326'};
-      const idsData=await idsPromise;
-      const ids=idsData.objectIds||[];
+    const arcgisEnvelope=b=>{const f=1e7;return [Math.floor(b[0]*f)/f,Math.floor(b[1]*f)/f,Math.ceil(b[2]*f)/f,Math.ceil(b[3]*f)/f].join(',');};
+    const arcgisFootprintRefused=new Set();   // hosts that rejected a polygon filter: use the envelope there directly
+    // Spatial filter of the candidate query. When the input covers clearly less than its bounding box (lines, L-shapes,
+    // scattered features) a footprint polygon is sent, so the server returns far fewer candidates. Otherwise the envelope,
+    // in the simple "xmin,ymin,xmax,ymax" form (shorter than JSON, and not rejected by request firewalls).
+    function arcgisSpatialParams(spatialFilter,bbox){
+      const envelope={geometry:arcgisEnvelope(bbox),geometryType:'esriGeometryEnvelope',inSR:'4326',spatialRel:'esriSpatialRelIntersects'};
+      if(!spatialFilter)return {primary:envelope,fallback:null};
+      if(spatialFilter._arcgisSpatial)return spatialFilter._arcgisSpatial;
+      const footprint=spatialFilter.geos?.footprintPolygon(bbox)||null;
+      if(footprint)console.debug(`[TerraCheck] ArcGIS input footprint: ${footprint.cells}/${footprint.total} grid cells, ${footprint.rings.length} rings`);
+      const primary=footprint?{geometry:{rings:footprint.rings,spatialReference:{wkid:4326}},geometryType:'esriGeometryPolygon',inSR:'4326',spatialRel:'esriSpatialRelIntersects'}:envelope;
+      return spatialFilter._arcgisSpatial={primary,fallback:footprint?envelope:null};
+    }
+    async function arcgisSpatialQuery(url,params,spatial,label){
+      const host=hostOf(url);
+      if(spatial.fallback&&!arcgisFootprintRefused.has(host)){
+        try{return await arcgisQuery(url,{...params,...spatial.primary},label);}
+        catch(error){
+          if(error.auth)throw error;
+          const data=await arcgisQuery(url,{...params,...spatial.fallback},label);   // throws when the problem is not the polygon
+          arcgisFootprintRefused.add(host);console.warn('Polygon filter refused, using the envelope on this server:',host,error);
+          return data;
+        }
+      }
+      return arcgisQuery(url,{...params,...(spatial.fallback||spatial.primary)},label);
+    }
+    async function arcgisLayerIds(def,spatial){
+      const data=await arcgisSpatialQuery(`${def.url}/query`,{returnIdsOnly:'true',f:'json'},spatial,`איתור מזהי ישויות · ${def.name}`);
+      if(data.exceededTransferLimit)throw new Error('רשימת מזהי הישויות נחתכה על ידי השרת; לא ניתן להבטיח שלמות. יש להתקרב במפה ולנסות שוב.');
+      const ids=data.objectIds??[];
       if(!Array.isArray(ids))throw new Error('תשובת השירות לא כללה רשימת objectIds.');
-      if(idsData.exceededTransferLimit)throw new Error('רשימת מזהי הישויות נחתכה על ידי השרת; לא ניתן להבטיח שלמות. יש להתקרב במפה ולנסות שוב.');
-      if(!ids.length)return {type:'FeatureCollection',features:[]};
+      return ids;
+    }
+    // FeatureServer: a single service-level query returns the candidate objectIds of all selected layers of the service,
+    // instead of one request per layer (municipal services often have dozens of layers). Any problem → per-layer queries.
+    function startArcgisIdBatches(defs,spatialFilter,bbox){
+      const groups=new Map(),batches=new Map();
+      for(const def of defs){
+        if(def?.protocol!=='arcgis'||def.serviceType!=='FeatureServer'||!def.serviceUrl)continue;
+        if(!groups.has(def.serviceUrl))groups.set(def.serviceUrl,[]);
+        groups.get(def.serviceUrl).push(def);
+      }
+      for(const [serviceUrl,list] of groups){
+        if(list.length<2)continue;
+        const spatial=arcgisSpatialParams(spatialFilter,bbox);
+        for(let i=0;i<list.length;i+=100){
+          const chunk=list.slice(i,i+100),layerDefs=Object.fromEntries(chunk.map(def=>[String(def.layerId),'1=1']));
+          const request=arcgisSpatialQuery(`${serviceUrl}/query`,{layerDefs,returnIdsOnly:'true',f:'json'},spatial,`איתור מזהי ישויות · ${chunk[0].serviceName}`).then(data=>{
+            if(!Array.isArray(data.layers))throw new Error('התשובה אינה כוללת רשימת שכבות.');
+            return new Map(data.layers.map(layer=>[String(layer.id),layer]));
+          });
+          request.catch(error=>console.warn('Service-level id query failed; querying layers one by one:',serviceUrl,error));
+          for(const def of chunk)batches.set(def.key,request.then(map=>{
+            const layer=map.get(String(def.layerId));
+            return layer&&!layer.exceededTransferLimit&&Array.isArray(layer.objectIds??[])?(layer.objectIds??[]):null;
+          },()=>null));
+        }
+      }
+      return batches;
+    }
+    // Layer metadata only sizes the feature pages: requested only for layers that have candidates, cached in the browser,
+    // and optional — without it the default page size is used and an oversized page is split.
+    async function arcgisLayerMeta(def){
+      if(def.metaCache)return def.metaCache;
+      const key=`meta:${def.url}`;let meta=storeGet(key);
+      if(!meta){
+        try{
+          const data=await fetchJson(`${def.url}?f=json`,`מטא־נתוני השכבה · ${def.name}`);
+          meta={type:data.type||null,geometryType:data.geometryType||null,maxRecordCount:Number(data.maxRecordCount)||null};
+          storeSet(key,meta);
+        }catch(error){
+          if(error.auth)throw error;
+          console.warn('Layer metadata unavailable, using defaults:',def.name,error);
+          meta={type:null,geometryType:null,maxRecordCount:null};
+        }
+      }
+      return def.metaCache=meta;
+    }
+    const arcgisNoGeoJson=new Set();          // services without f=geojson (older ArcGIS Server): EsriJSON directly, one request per page
+    const canRetryFormat=error=>!(error?.network||error?.timeout||error?.auth);   // retrying another format cannot help these
+    // One page of features by objectId → {features} | {exceeded:true} when the server refused the page size.
+    async function fetchArcgisPage(def,ids){
+      const params={objectIds:ids.join(','),outFields:'*',returnGeometry:'true',outSR:'4326',geometryPrecision:'6'};
+      const queryUrl=`${def.url}/query`,service=def.serviceUrl||def.url;
+      let geoJsonError=null;
+      if(!arcgisNoGeoJson.has(service)){
+        try{
+          const data=await arcgisQuery(queryUrl,{...params,f:'geojson'},'שאילתת ArcGIS');
+          if(Array.isArray(data.features)){
+            if(data.exceededTransferLimit||data.properties?.exceededTransferLimit)return {exceeded:true};
+            return {features:normalizeRemoteGeoJSON(data,'EPSG:4326').features};
+          }
+          geoJsonError=new Error('תשובת GeoJSON של שירות ArcGIS אינה כוללת מערך ישויות.');
+        }catch(error){if(!canRetryFormat(error))throw error;geoJsonError=error;}
+      }
+      const esri=await arcgisQuery(queryUrl,{...params,f:'json'},'שאילתת ArcGIS בפורמט JSON');
+      if(!Array.isArray(esri.features))throw geoJsonError||new Error('תשובת ArcGIS אינה כוללת מערך ישויות.');
+      if(geoJsonError)arcgisNoGeoJson.add(service);
+      if(esri.exceededTransferLimit)return {exceeded:true};
+      const spatialRef=esri.spatialReference||esri.features.find(feature=>feature.geometry?.spatialReference)?.geometry?.spatialReference||null;
+      let sourceCrs='EPSG:4326';
+      if(spatialRef){
+        const wkid=Number(spatialRef.latestWkid||spatialRef.wkid);
+        if(wkid===102100||wkid===102113||wkid===900913)sourceCrs='EPSG:3857';
+        else if(Number.isFinite(wkid))sourceCrs=parseCrsName(`EPSG:${wkid}`);
+        else throw new Error('תשובת ArcGIS בפורמט EsriJSON לא פרסמה WKID מוכר.');
+      }
+      const features=esriJsonFormat.readFeatures(esri,{dataProjection:sourceCrs,featureProjection:'EPSG:4326'});
+      const converted=geojsonFormat.writeFeaturesObject(features,{dataProjection:'EPSG:4326',featureProjection:'EPSG:4326'});
+      assertWgs84Range(converted,'תשובת ArcGIS');
+      return {features:converted.features};
+    }
+    async function fetchArcgisChunk(def,ids){
+      let page;
+      try{page=await fetchArcgisPage(def,ids);}
+      catch(error){if(ids.length>1&&/transfer|limit|מגבלת/i.test(error.message||''))page={exceeded:true};else throw error;}
+      if(!page.exceeded)return page.features;
+      if(ids.length===1)throw new Error('ישות יחידה חורגת ממגבלת השירות.');
+      const middle=Math.ceil(ids.length/2);
+      const [first,second]=await Promise.all([fetchArcgisChunk(def,ids.slice(0,middle)),fetchArcgisChunk(def,ids.slice(middle))]);
+      return [...first,...second];
+    }
+    async function queryArcgis(def,bbox,spatialFilter=null){
+      const spatial=arcgisSpatialParams(spatialFilter,bbox);
+      const ids=(await spatialFilter?.arcgisIdBatches?.get(def.key))??await arcgisLayerIds(def,spatial);
+      if(!ids.length)return {type:'FeatureCollection',features:[]};      // the common case: one small request, no metadata needed
       if(ids.length>MAX_REMOTE_FEATURES)throw new Error(`נמצאו ${ids.length.toLocaleString('he-IL')} ישויות – מעל מגבלת הטעינה (${MAX_REMOTE_FEATURES.toLocaleString('he-IL')}). יש להתקרב במפה ולנסות שוב.`);
-      const pageSize=Math.max(1,Math.min(Number(metadata.maxRecordCount)||1000,500));
+      // a page of ≤ ARCGIS_SMALL_LAYER ids fits under any realistic maxRecordCount (and an oversized page is split anyway)
+      const meta=ids.length>ARCGIS_SMALL_LAYER?await arcgisLayerMeta(def):{};
+      if(meta.type==='Table'||(meta.type&&!meta.geometryType))throw new Error('השכבה שנבחרה אינה שכבה גאומטרית הניתנת לניתוח.');
+      const pageSize=Math.max(1,Math.min(meta.maxRecordCount||ARCGIS_PAGE_SIZE,ARCGIS_PAGE_SIZE));
       const chunks=[];
       for(let i=0;i<ids.length;i+=pageSize)chunks.push(ids.slice(i,i+pageSize));
-      // ArcGIS pages are independent because objectIds are already known; fetch up to
-      // four pages concurrently per selected layer while preserving their source order.
-      const pages=await mapConcurrent(chunks,6,chunk=>fetchArcgisChunk(def.url,chunk,baseParams));
+      // pages are independent because the objectIds are known; the per-host limiter caps the load on the server
+      const pages=await mapConcurrent(chunks,HOST_INFLIGHT,chunk=>fetchArcgisChunk(def,chunk));
       const features=pages.flat(),fc={type:'FeatureCollection',features};
       if(features.length<ids.length)fc.incomplete=`השירות החזיר ${features.length.toLocaleString('he-IL')} מתוך ${ids.length.toLocaleString('he-IL')} ישויות – התוצאות חלקיות.`;
       return fc;
@@ -1879,7 +2341,7 @@ html,body{height:100%;height:100dvh}
       if(!fc){
         if(def.protocol==='wfs')fc=await queryWfs(def,bbox,spatialFilter);
         else{
-          const raw=await queryArcgis(def,bbox);
+          const raw=await queryArcgis(def,bbox,spatialFilter);
           const outcome=await exactIntersectCandidates(raw.features,'EPSG:4326',spatialFilter,bbox);
           fc={type:'FeatureCollection',features:outcome.features,queryMode:`bbox-${outcome.stats.engine}`,queryNote:describeIntersectStats(outcome.stats,{incomplete:raw.incomplete})};
         }
@@ -1935,7 +2397,7 @@ html,body{height:100%;height:100dvh}
       anchor.href=url;anchor.download='drawing.geojson';document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
     });
 
-    function bboxOf(feature){try{const bbox=turf.bbox(feature);return bbox.every(Number.isFinite)?bbox:null;}catch{return null;}}
+    function bboxOf(feature){try{return geometryExtent(feature?.geometry);}catch{return null;}}
     function boxesIntersect(a,b){return !!a&&!!b&&a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];}
     function findOlFeature(item,id){return item?.source.getFeatureById(id)||item?.source.getFeatures().find(feature=>String(feature.getId())===String(id));}
     function addHighlight(feature){if(!feature)return null;const clone=feature.clone();clone.setId(undefined);highlightSource.addFeature(clone);return clone;}
@@ -2041,8 +2503,8 @@ html,body{height:100%;height:100dvh}
       if(!chosen.length){toast('יש לבחור לפחות שכבת שירות אחת.');return;}
       const button=$('applyIntersects');setBusy(button,true,'טוען…');
       clearIntersectionResults(true);setWizardStep(4);
-      const spatialFilter={features:active.geojson.features,operation:'Intersects',originalOperation:'intersects',remoteIsSource:false,geos:null};
-      const loaded=[],errors=[],notes=[];let progress={done:0,total:chosen.length},summary=null,aborted=false;
+      const spatialFilter={features:active.geojson.features,operation:'Intersects',originalOperation:'intersects',remoteIsSource:false,geos:null,pool:null,runId:++geosRunSerial};
+      const loaded=[],errors=[],notes=[];let progress={done:0,total:chosen.length},summary=null,aborted=false,finished=false;
       const inputWarnings=()=>{
         const i=spatialFilter.geos?.issues(),out=[];if(!i)return out;
         if(i.failed)out.push(`אזהרה · קלט: ${i.failed.toLocaleString('he-IL')} מתוך ${i.total.toLocaleString('he-IL')} גאומטריות קלט לא ניתנו להמרה ולא נבדקו – התוצאה חלקית (למשל: ${i.failedSample.join(', ')}).`);
@@ -2050,7 +2512,12 @@ html,body{height:100%;height:100dvh}
         if(i.closedRings)out.push(`הערה · קלט: ${i.closedRings.toLocaleString('he-IL')} טבעות פוליגון לא סגורות נסגרו אוטומטית.`);
         return out;
       };
-      const refresh=()=>renderIntersectionResults(loaded,errors,progress,[...inputWarnings(),...notes]);
+      // The report is rebuilt at most once per frame while layers stream in (it used to be rebuilt after every layer).
+      const renderNow=()=>renderIntersectionResults(loaded,errors,progress,[...inputWarnings(),...notes]);
+      let renderQueued=false;
+      const refresh=()=>{if(renderQueued)return;renderQueued=true;requestAnimationFrame(()=>{renderQueued=false;renderNow();});};
+      const chosenDefs=chosen.map(key=>registry.defs.get(key));
+      prefetchWfsSchemas(chosenDefs);                     // runs while GEOS loads and prepares the input
       try{
         const bbox=featureCollectionBbox(active);
         // No feature geometry is downloaded before this point. The input is converted to GEOS and prepared once here.
@@ -2062,7 +2529,12 @@ html,body{height:100%;height:100dvh}
           spatialFilter.geos.prepare('EPSG:4326');
           const issue=spatialFilter.geos.issues();
           if(!issue.usable)throw new Error(`אף אחת מ-${issue.total.toLocaleString('he-IL')} גאומטריות הקלט לא ניתנה להמרה לבדיקה (גאומטריה פגומה או מערכת צירים שגויה). לא בוצעה בדיקה.`);
+          // workers take over as soon as they are ready; until then (first run of a visit) the main thread tests
+          getGeosPool().then(pool=>{if(!finished)spatialFilter.pool=pool;});
         }
+        // FeatureServer layers of the same service share one candidate query (layers already answered from the cache are skipped)
+        const signature=spatialFilterSignature(spatialFilter);
+        spatialFilter.arcgisIdBatches=startArcgisIdBatches(chosenDefs.filter(def=>!queryCache.has(`${def.key}|${signature}`)),spatialFilter,bbox);
         toast(`בודק ${chosen.length.toLocaleString('he-IL')} שכבות (${Math.min(LAYER_CONCURRENCY,chosen.length)} במקביל)…`,2200);
         refresh();
         summary=await runIntersectionChecks({
@@ -2087,8 +2559,10 @@ html,body{height:100%;height:100dvh}
         else toast(count?`נמצאו ${count.toLocaleString('he-IL')} חיתוכים.${partial?' שימו לב: הדוח כולל שגיאות או אזהרות – הבדיקה אינה מלאה.':''}`:`לא נמצאו חיתוכים${partial?', אך הבדיקה אינה מלאה – ראו שגיאות ואזהרות בדוח.':'.'}`,partial?7000:3500);
       }catch(error){console.error('Intersection query failed:',error);aborted=true;errors.push(`הבדיקה נכשלה: ${error.message||error}`);toast(`החיפוש נכשל: ${error.message||error}`,6500);}
       finally{
+        finished=true;
         spatialFilter.geos?.dispose();                    // frees every GEOS geometry + prepared geometry
-        progress={done:progress.total,total:progress.total,aborted};refresh();
+        spatialFilter.pool?.dispose(spatialFilter.runId); // … and the copies prepared inside the workers
+        progress={done:progress.total,total:progress.total,aborted};renderNow();
         setBusy(button,false);updateRemoteSelectionState();$('clearSelection').disabled=!loaded.length;
       }
     });
@@ -2311,6 +2785,9 @@ html,body{height:100%;height:100dvh}
     window.addEventListener('beforeunload',()=>{if(drawInteraction)map.removeInteraction(drawInteraction);searchController?.abort();});
     window.addEventListener('unhandledrejection',event=>console.error('Unhandled promise rejection:',event.reason));
     loadRegistry();
+    // Offline / instant repeat visits: app shell + pinned libraries are cached by sw.js (never the GIS service answers).
+    if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:')
+      window.addEventListener('load',()=>whenIdle(()=>navigator.serviceWorker.register('sw.js').catch(error=>console.warn('Service worker not registered:',error))),{once:true});
   </script>
 </body>
 </html>

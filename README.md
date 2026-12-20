@@ -24,7 +24,13 @@
 
 ## Layer registry
 
-[`layer-registry.yaml`](./layer-registry.yaml) lists every remote layer the app can intersect, grouped by provider and service. Services that need a token or that the browser blocks are listed but not selectable. To refresh it, run `python3 tools/discover_registry.py`.
+[`layer-registry.yaml`](./layer-registry.yaml) lists every remote layer the app can intersect, grouped by provider and service. Services that need a token or that the browser blocks are listed but not selectable. To refresh it, run `python3 tools/discover_registry.py`. The app loads a compact copy, `layer-registry.json`, which the discovery tool regenerates; after editing the YAML by hand, run `python3 tools/registry_json.py`.
+
+## Performance
+
+- **Fetching** — requests are limited per server, so slow servers don't hold up fast ones. ArcGIS FeatureServer layers of one service share a single candidate query, and long inputs (lines, L-shapes) are sent as a footprint polygon instead of a bounding box. WFS answers capped by the server are split into tiles near the input.
+- **Exact test** — GEOS runs in a pool of Web Workers, so large layers are checked in parallel without freezing the page.
+- **Offline** — a service worker ([`sw.js`](./sw.js)) caches the app and its pinned libraries, never the GIS service answers.
 
 ## Workflow
 

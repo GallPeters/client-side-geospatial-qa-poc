@@ -587,6 +587,11 @@ def main():
     n_s = sum(len(p['services']) for p in registry['providers'])
     n_l = sum(len(s['layers']) for p in registry['providers'] for s in p['services'])
     print(f'wrote {args.out}: {len(registry["providers"])} providers, {n_s} services, {n_l} layers', file=sys.stderr)
+    try:  # the app loads the compact JSON copy (falls back to the YAML when it is missing)
+        from registry_json import convert
+        convert(Path(args.out), Path(args.out).with_suffix('.json'))
+    except ImportError as e:
+        print(f'note: layer-registry.json not rebuilt ({e}); run tools/registry_json.py after installing PyYAML', file=sys.stderr)
 
 
 if __name__ == '__main__':
