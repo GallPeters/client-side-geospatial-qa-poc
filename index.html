@@ -1155,20 +1155,45 @@ html,body{height:100%;height:100dvh}
     const MAX_INFLIGHT=12,slotWaiters=[];let inflight=0;
     async function acquireSlot(){if(inflight<MAX_INFLIGHT){inflight++;return;}await new Promise(resolve=>slotWaiters.push(resolve));}
     function releaseSlot(){const next=slotWaiters.shift();if(next)next();else inflight--;}
-    async function fetchText(url,label,timeoutMs=25000){await acquireSlot();try{return await fetchTextRaw(url,label,timeoutMs);}finally{releaseSlot();}}
-    async function fetchTextRaw(url,label,timeoutMs=25000){
-      const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeoutMs);
+    async function fetchText(url,label){await acquireSlot();try{return await fetchTextRaw(url,label);}finally{releaseSlot();}}
+    // Large geometry pages (e.g. GOVMAP: 1,000 heavy polygons ≈ 2–4 MB) can take longer than a fixed timeout to download even
+    // though the server answers quickly. The request is therefore aborted only when no data arrives for `idleMs`
+    // (server silent / stalled), or when the whole transfer exceeds `maxMs`.
+    const REQUEST_IDLE_TIMEOUT=20000,REQUEST_MAX_TIME=120000;
+    async function fetchWithIdleTimeout(url,headers,idleMs=REQUEST_IDLE_TIMEOUT,maxMs=REQUEST_MAX_TIME){
+      const controller=new AbortController();let reason='';
+      const abort=why=>()=>{reason=why;controller.abort();};
+      let idle=setTimeout(abort('idle'),idleMs);const hard=setTimeout(abort('total'),maxMs);
+      const alive=()=>{clearTimeout(idle);idle=setTimeout(abort('idle'),idleMs);};
       try{
-        const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json, application/geo+json, application/xml, text/xml'}});
-        const text=await response.text();if(!response.ok)throw new Error(`${label}: HTTP ${response.status}`);return text;
+        const response=await fetch(url,{signal:controller.signal,headers});alive();
+        let text;
+        if(response.body?.getReader){
+          const reader=response.body.getReader(),decoder=new TextDecoder(),parts=[];
+          for(;;){const {done,value}=await reader.read();if(done)break;alive();parts.push(decoder.decode(value,{stream:true}));}
+          parts.push(decoder.decode());text=parts.join('');
+        }else text=await response.text();
+        return {response,text};
+      }catch(error){if(error.name==='AbortError')error.timeout=reason||'idle';throw error;}
+      finally{clearTimeout(idle);clearTimeout(hard);}
+    }
+    function timeoutMessage(label,error){
+      return error.timeout==='total'
+        ?`${label}: ההורדה נמשכה יותר מ-${REQUEST_MAX_TIME/1000} שניות. צמצמו את תחום הקלט.`
+        :`${label}: השרת לא שלח נתונים במשך ${REQUEST_IDLE_TIMEOUT/1000} שניות (עומס או תקלה בשירות). נסו שוב.`;
+    }
+    async function fetchTextRaw(url,label){
+      try{
+        const {response,text}=await fetchWithIdleTimeout(url,{Accept:'application/json, application/geo+json, application/xml, text/xml'});
+        if(!response.ok)throw new Error(`${label}: HTTP ${response.status}`);return text;
       }catch(error){
-        if(error.name==='AbortError')throw new Error(`${label}: פג הזמן הקצוב לתגובה.`);
+        if(error.name==='AbortError')throw new Error(timeoutMessage(label,error));
         if(error instanceof TypeError)throw new Error(`${label}: בקשת הרשת נכשלה. ייתכן שהשירות חסם CORS או שאינו זמין.`);
         throw error;
-      }finally{clearTimeout(timer);}
+      }
     }
-    async function fetchJson(url,label,timeoutMs=25000){
-      const text=await fetchText(url,label,timeoutMs);let data;
+    async function fetchJson(url,label){
+      const text=await fetchText(url,label);let data;
       try{data=JSON.parse(text);}catch{
         const xml=new DOMParser().parseFromString(text,'application/xml');
         const exception=xml.querySelector('ExceptionText,ServiceException,ows\\:ExceptionText');
@@ -1272,7 +1297,7 @@ html,body{height:100%;height:100dvh}
     //  WFS fetch (BBOX-only, 4-step fallback) + GEOS prepared-geometry intersection
     // ═════════════════════════════════════════════════════════════════════════
     const LAYER_CONCURRENCY=4;          // layers checked at the same time (3–4 is gentle on public GeoServers)
-    const WFS_ATTEMPT_TIMEOUT=20000;    // ms for one HTTP attempt; a timeout aborts the layer instead of retrying
+    const WFS_ATTEMPT_TIMEOUT=20000;    // ms without any data from the server before one WFS attempt is aborted (downloads may run longer)
     const WFS_SLIM_PROPERTIES=true;     // ask only for geometry + label fields when DescribeFeatureType is available
     const GEOS_URLS={
       core:'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/geos.esm.js',
@@ -1579,16 +1604,14 @@ html,body{height:100%;height:100dvh}
     }
     async function wfsRequest(url,label){
       await acquireSlot();
-      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),WFS_ATTEMPT_TIMEOUT);
       try{
-        const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json, application/geo+json, application/gml+xml, text/xml, */*;q=0.5'}});
-        const text=await response.text();
+        const {response,text}=await fetchWithIdleTimeout(url,{Accept:'application/json, application/geo+json, application/gml+xml, text/xml, */*;q=0.5'},WFS_ATTEMPT_TIMEOUT);
         return {ok:response.ok,status:response.status,text};
       }catch(error){
-        if(error.name==='AbortError'){const e=new Error(`${label}: פג הזמן הקצוב לתגובה (${WFS_ATTEMPT_TIMEOUT/1000} שניות).`);e.fatal=true;e.code='TIMEOUT';throw e;}
+        if(error.name==='AbortError'){const e=new Error(timeoutMessage(label,error));e.fatal=true;e.code='TIMEOUT';throw e;}
         if(error instanceof TypeError){const e=new Error(`${label}: בקשת הרשת נכשלה. ייתכן שהשירות חסם CORS או שאינו זמין.`);e.fatal=true;e.code='NETWORK';throw e;}
         throw error;
-      }finally{clearTimeout(timer);releaseSlot();}
+      }finally{releaseSlot();}
     }
     // Many servers answer HTTP 200 with an XML exception body — look for it before anything else.
     function wfsDetectException(text){

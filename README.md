@@ -24,9 +24,7 @@
 
 ## Layer registry
 
-[`layer-registry.yaml`](./layer-registry.yaml) is the app's only list of remote layers, organized as provider → service → layer. It contains only layers that can be queried for intersections. Services that need a token (`auth_required`) or that the browser blocks (`cors_blocked`) are listed but can't be selected.
-
-To refresh it, run `python3 tools/discover_registry.py`. It checks every service in [`tools/registry-sources.json`](./tools/registry-sources.json) and drops unavailable ones. Serve the app over HTTP (for example `python3 -m http.server`); it can't load the registry from `file://`.
+[`layer-registry.yaml`](./layer-registry.yaml) lists every remote layer the app can intersect, grouped by provider and service. Services that need a token or that the browser blocks are listed but not selectable. To refresh it, run `python3 tools/discover_registry.py`.
 
 ## Workflow
 
@@ -34,25 +32,30 @@ To refresh it, run `python3 tools/discover_registry.py`. It checks every service
 %%{init: {"flowchart": {"htmlLabels": false, "markdownAutoWrap": false, "nodeSpacing": 34, "rankSpacing": 42}, "themeVariables": {"fontSize": "14px"}}}%%
 flowchart TD
     FILES["`**Upload**
-    Shapefile ZIP · DXF · GeoJSON`"]
-    PARSE["`**shpjs · dxf-parser · Proj4js**
+    Shapefile · DXF
+    GeoJSON`"]
+    PARSE["`**shpjs · dxf-parser**
+    **Proj4js**
     Parse · reproject`"]
     MAP["`**OpenLayers**
-    Draw · display · inspect`"]
-    BASE["`**OpenFreeMap · Nominatim**
-    Basemap · place search`"]
+    Draw · display
+    Inspect`"]
+    BASE["`**OpenFreeMap**
+    **Nominatim**
+    Basemap · search`"]
 
     QA["`**Turf.js**
-    Geometry QA report`"]
-    REG["`**layer-registry.yaml**
-    Providers · services · layers`"]
-    QUERY["`**WFS · ArcGIS REST**
-    Query selected layers by extent`"]
+    Geometry QA`"]
+    REG["`**Layer registry**
+    Providers · layers`"]
+    QUERY["`**WFS · ArcGIS**
+    Query by extent`"]
     GEOS["`**GEOS WASM**
     Exact intersections
     Turf fallback`"]
     REPORT["`**Results**
-    Input first · grouped by provider`"]
+    Input first
+    By provider`"]
     PRINT["`**Print**
     Map · legend · PDF`"]
 
