@@ -24,27 +24,51 @@
 ## Workflow
 
 ```mermaid
-%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 1000, "useMaxWidth": false, "nodeSpacing": 30, "rankSpacing": 38}}}%%
+%%{init: {"flowchart": {"htmlLabels": false, "markdownAutoWrap": false, "nodeSpacing": 34, "rankSpacing": 42}, "themeVariables": {"fontSize": "14px"}}}%%
 flowchart TD
-    UI["<b>HTML · CSS</b><br/><b>JavaScript</b><br/>App · UI<br/>Reports · print"]
-    INPUT["Input<br/>Upload · draw"]
+    UI["`**HTML · CSS · JS**
+    Interface · controls
+    Reports · PDF print`"]
+    INPUT["`**Input**
+    Upload · draw`"]
 
-    SHP["<b>shpjs · JSZip</b><br/>Shapefile ZIP"]
-    DXF["<b>dxf-parser</b><br/>DXF import"]
-    GEOJSON["<b>GeoJSON</b><br/>Vector input"]
-    CRS["<b>Proj4js</b><br/>CRS transform"]
-    MAP["<b>OpenLayers</b><br/>Map · draw<br/>Inspect"]
+    SHP["`**shpjs · JSZip**
+    Shapefile ZIP`"]
+    DXF["`**dxf-parser**
+    DXF import`"]
+    GEOJSON["`**GeoJSON**
+    Vector input`"]
+    CRS["`**Proj4js**
+    CRS · reproject`"]
+    MAP["`**OpenLayers**
+    Map · layers
+    Draw · inspect`"]
 
-    QA["<b>Turf.js</b><br/>Geometry QA"]
-    GEOS["<b>GEOS WASM</b><br/>Prepare<br/>Spatial test"]
-    GOV["<b>GOVMAP WFS</b><br/>Catalog<br/>Query"]
-    XPLAN["<b>XPLAN ArcGIS</b><br/><b>REST</b><br/>Catalog<br/>Query"]
+    QA["`**Turf.js**
+    Geometry QA
+    Spatial predicates`"]
+    GEOS["`**GEOS WASM**
+    Prepare geometry
+    Exact intersections`"]
+    GOV["`**GOVMAP WFS**
+    Find layers
+    Query features`"]
+    XPLAN["`**XPLAN ArcGIS**
+    **REST**
+    Find layers · query`"]
 
-    BASE["<b>OpenFreeMap</b><br/>Basemap tiles"]
-    STYLE["<b>ol-mapbox-style</b><br/>Map styling"]
-    SEARCH["<b>Nominatim</b><br/>Place search"]
-    REPORT["<b>Reports</b><br/>QA · spatial<br/>Highlight<br/>Zoom"]
-    PRINT["<b>Print</b><br/>Title · legend<br/>PDF export"]
+    BASE["`**OpenFreeMap**
+    Basemap tiles`"]
+    STYLE["`**ol-mapbox-style**
+    Render map style`"]
+    SEARCH["`**Nominatim**
+    Place search`"]
+    REPORT["`**Reports**
+    QA · intersections
+    Highlight · zoom`"]
+    PRINT["`**Print**
+    Title · legend
+    PDF export`"]
 
     UI --> INPUT
     INPUT --> SHP --> CRS
