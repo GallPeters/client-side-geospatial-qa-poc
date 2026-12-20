@@ -275,9 +275,9 @@ html,body{height:100%;height:100dvh}
 .review-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .review-head .step-heading{margin:0}
 .wizard-step[data-step="4"] .intersection-report{max-height:none;overflow:visible}
-.input-result-card{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1.5px solid var(--input-color,#2474d2);border-radius:11px;background:linear-gradient(0deg,rgba(255,255,255,.93),rgba(255,255,255,.93)),var(--input-color,#2474d2);color:var(--ink);text-align:right;box-shadow:0 2px 8px rgba(20,38,58,.08)}
+.input-result-card{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1.5px solid var(--input-color,#e8001c);border-radius:11px;background:linear-gradient(0deg,rgba(255,255,255,.93),rgba(255,255,255,.93)),var(--input-color,#e8001c);color:var(--ink);text-align:right;box-shadow:0 2px 8px rgba(20,38,58,.08)}
 .input-result-card:hover{box-shadow:0 3px 12px rgba(20,38,58,.14)}
-.input-result-card i{flex:none;width:16px;height:16px;border-radius:4px;background:var(--input-color,#2474d2);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
+.input-result-card i{flex:none;width:16px;height:16px;border-radius:4px;background:var(--input-color,#e8001c);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
 .input-result-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .input-result-text strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .input-result-text small{font-size:11px;color:#6d7e8d}
@@ -334,7 +334,7 @@ html,body{height:100%;height:100dvh}
             <button class="btn" id="exportDrawing" type="button" disabled>ייצוא</button>
           </div>
         </div>
-        <p class="hint">קבצים נתמכים: Shapefile (ZIP עם PRJ), DXF ו-GeoJSON. אפשר גם לגרור קובץ אל המפה.</p><div class="active-input" id="activeInput"><span id="activeInputName">לא נבחר קלט</span><input type="color" id="activeInputColor" value="#2474d2" disabled aria-label="צבע שכבת הקלט"></div>
+        <p class="hint">קבצים נתמכים: Shapefile (ZIP עם PRJ), DXF ו-GeoJSON. אפשר גם לגרור קובץ אל המפה.</p><div class="active-input" id="activeInput"><span id="activeInputName">לא נבחר קלט</span><input type="color" id="activeInputColor" value="#e8001c" disabled aria-label="צבע שכבת הקלט"></div>
       </section>
 
       <section class="wizard-step" data-step="2" aria-labelledby="validateHeading">
@@ -398,7 +398,8 @@ html,body{height:100%;height:100dvh}
     const LIBS={shp:'https://cdn.jsdelivr.net/npm/shpjs@6.1.0/+esm',jszip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm',dxf:'https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/+esm',yaml:'https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/+esm'},libCache={};
     const loadLib=key=>libCache[key]??=import(LIBS[key]).catch(error=>{delete libCache[key];throw error;});
     setTimeout(()=>Object.keys(LIBS).forEach(key=>loadLib(key).catch(()=>{})),3000);
-    const PALETTE = ['#2474d2','#11a18f','#9364cc','#d08a2e','#d45f75','#4b9cbe','#7c9b43','#6b8299'];
+    const INPUT_COLOR = '#e8001c';   // the user's drawn / uploaded input: strong saturated red, reserved (no result colour is red)
+    const PALETTE = ['#0b63ce','#009e7e','#7b3fd1','#d97400','#c4157a','#0089b8','#4e8f00','#35506e'];   // saturated enough to read over the basemap
     // EPSG:2039 with the EPSG default Israel 1993 -> WGS 84 seven-parameter transform (operation 9676).
     const CRS_2039 = '+proj=tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 +k=1.0000067 +x_0=219529.584 +y_0=626907.39 +ellps=GRS80 +towgs84=23.772,17.49,17.859,-0.3132,-1.85274,1.67299,-5.4262 +units=m +no_defs +type=crs';
     proj4.defs('EPSG:2039', CRS_2039);
@@ -516,11 +517,11 @@ html,body{height:100%;height:100dvh}
     }
     const INPUT_Z=5000;   // the user's drawn / uploaded input always renders above every result layer (highlight stays on top)
     function inputStyle(color){
-      return [new ol.style.Style({stroke:new ol.style.Stroke({color:'rgba(255,255,255,.95)',width:5.5})}),
-        new ol.style.Style({fill:new ol.style.Fill({color:`${color}24`}),stroke:new ol.style.Stroke({color,width:2.6}),image:new ol.style.Circle({radius:6.5,fill:new ol.style.Fill({color}),stroke:new ol.style.Stroke({color:'#fff',width:2})})})];
+      return [new ol.style.Style({stroke:new ol.style.Stroke({color:'#ffffff',width:7,lineJoin:'round',lineCap:'round'}),image:new ol.style.Circle({radius:9,fill:new ol.style.Fill({color:'#ffffff'})})}),
+        new ol.style.Style({fill:new ol.style.Fill({color:`${color}1f`}),stroke:new ol.style.Stroke({color,width:3.2,lineJoin:'round',lineCap:'round'}),image:new ol.style.Circle({radius:6.5,fill:new ol.style.Fill({color})})})];
     }
     function resultStyle(color){   // light fill so stacked results never hide the basemap
-      return new ol.style.Style({fill:new ol.style.Fill({color:`${color}12`}),stroke:new ol.style.Stroke({color:`${color}b3`,width:1.4}),image:new ol.style.Circle({radius:4.5,fill:new ol.style.Fill({color:`${color}cc`}),stroke:new ol.style.Stroke({color:'#fff',width:1.2})})});
+      return new ol.style.Style({fill:new ol.style.Fill({color:`${color}0d`}),stroke:new ol.style.Stroke({color,width:1.8}),image:new ol.style.Circle({radius:5,fill:new ol.style.Fill({color}),stroke:new ol.style.Stroke({color:'#fff',width:1.5})})});
     }
     function parseCrsName(value){
       const text=String(value||'').trim().toUpperCase();
@@ -584,7 +585,7 @@ html,body{height:100%;height:100dvh}
         properties:{...(feature.properties||{}),_qaId:`${id}-feature-${index+1}`},
         geometry:feature.geometry??null
       }))};
-      const color=PALETTE[(layers.size)%PALETTE.length];
+      const color=isCheckableLayer({kind})?INPUT_COLOR:PALETTE[(layers.size)%PALETTE.length];
       const source=new ol.source.Vector({features:buildMapFeatures(normalized),wrapX:false});
       const light=source.getFeatures().length<4000;const isInput=isCheckableLayer({kind});const vectorLayer=new ol.layer.Vector({source,style:isInput?inputStyle(color):resultStyle(color),visible:true,updateWhileAnimating:light,updateWhileInteracting:light});
       vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(isInput?INPUT_Z:20+layers.size);map.addLayer(vectorLayer);
@@ -636,7 +637,7 @@ html,body{height:100%;height:100dvh}
       $('applyIntersects').disabled=!hasGeometry||selectedKeys.size===0;
       $('activeInputName').textContent=active?`${active.name} · ${active.geojson.features.length.toLocaleString('he-IL')} ישויות`:'לא נבחר קלט';
       $('activeInputColor').disabled=!active;
-      $('activeInputColor').value=active?.color||'#2474d2';
+      $('activeInputColor').value=active?.color||INPUT_COLOR;
       $('exportDrawing').disabled=!(active?.kind==='DRAWING'&&active.geojson.features.length>0);
       updateRemoteSelectionState();
       renderInputCard();
@@ -652,7 +653,7 @@ html,body{height:100%;height:100dvh}
     function defaultRemoteColor(def){
       if(remoteColors.has(def.key))return remoteColors.get(def.key);
       const index=[...selectedKeys].indexOf(def.key);
-      return PALETTE[((index<0?registry.order.indexOf(def.key):index)+1)%PALETTE.length];
+      return PALETTE[Math.max(0,index<0?registry.order.indexOf(def.key):index)%PALETTE.length];
     }
     function filterTree(node,q){
       if(!q||node.text.includes(q))return node;
@@ -1894,7 +1895,7 @@ html,body{height:100%;height:100dvh}
     // שרטוט: כל שרטוט חדש מחליף את שכבת הקלט הקודמת.
     function ensureDrawingLayer(){
       if(drawingLayerItem&&layers.has(drawingLayerItem.id))return drawingLayerItem;
-      const id=`layer-${++layerSerial}`,color=PALETTE[(layers.size)%PALETTE.length];
+      const id=`layer-${++layerSerial}`,color=INPUT_COLOR;
       const vectorLayer=new ol.layer.Vector({source:drawingSource,style:inputStyle(color),visible:true});
       vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(INPUT_Z);map.addLayer(vectorLayer);
       drawingLayerItem={id,name:'שרטוט',kind:'DRAWING',color,geojson:{type:'FeatureCollection',features:[]},source:drawingSource,layer:vectorLayer};
@@ -2302,7 +2303,7 @@ html,body{height:100%;height:100dvh}
 
     $('inputMode').value='';
     $('drawingControls').classList.remove('show');
-    $('activeInputColor').value='#2474d2';
+    $('activeInputColor').value=INPUT_COLOR;
     setWizardStep(1);
     refreshLayerUI();
     updatePrintLegend();
