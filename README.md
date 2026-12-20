@@ -19,82 +19,48 @@
 - **[dxf-parser 1.1.2](https://github.com/gdsestimating/dxf-parser)** — DXF parsing.
 - **[GeoJSON](https://geojson.org/)** — vector data input format.
 - **[OpenFreeMap](https://openfreemap.org/) · [Nominatim](https://nominatim.org/)** — basemap and place search.
-- **[GOVMAP WFS](https://www.govmap.gov.il/api/data/mapi/wfs) · [XPLAN ArcGIS REST](https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer)** — public planning layers.
-- **[js-yaml 4.1.0](https://github.com/nodeca/js-yaml)** — reads [`layer-registry.yaml`](./layer-registry.yaml), the single source of truth for every remote service and layer (WFS and ArcGIS REST).
+- **[js-yaml 4.1.0](https://github.com/nodeca/js-yaml)** — reads the layer registry.
+- **WFS · ArcGIS REST** — public government and municipal layers listed in [`layer-registry.yaml`](./layer-registry.yaml).
 
 ## Layer registry
 
-[`layer-registry.yaml`](./layer-registry.yaml) lists each provider → service → layer with URL, layer ID, geometry, CRS, query capability, CORS result, status and verification date. Layers marked `usage: analysis` on `operational` services can be selected for intersection; visualization-only, download-only, CORS-blocked, token-protected and unavailable entries stay listed with their status.
+[`layer-registry.yaml`](./layer-registry.yaml) is the app's only list of remote layers, organized as provider → service → layer. It contains only layers that can be queried for intersections. Services that need a token (`auth_required`) or that the browser blocks (`cors_blocked`) are listed but can't be selected.
 
-Refresh it with `python3 tools/discover_registry.py` (standard library only). It re-reads the seed list in [`tools/registry-sources.json`](./tools/registry-sources.json), enumerates every service and layer, and checks CORS. Serve the app over HTTP (for example GitHub Pages or `python3 -m http.server`), because browsers block `fetch` of the registry from `file://`.
+To refresh it, run `python3 tools/discover_registry.py`. It checks every service in [`tools/registry-sources.json`](./tools/registry-sources.json) and drops unavailable ones. Serve the app over HTTP (for example `python3 -m http.server`); it can't load the registry from `file://`.
 
 ## Workflow
 
 ```mermaid
 %%{init: {"flowchart": {"htmlLabels": false, "markdownAutoWrap": false, "nodeSpacing": 34, "rankSpacing": 42}, "themeVariables": {"fontSize": "14px"}}}%%
 flowchart TD
-    UI["`**HTML · CSS · JS**
-    Interface · controls
-    Reports · PDF print`"]
-    INPUT["`**Input**
-    Upload · draw`"]
-
-    SHP["`**shpjs · JSZip**
-    Shapefile ZIP`"]
-    DXF["`**dxf-parser**
-    DXF import`"]
-    GEOJSON["`**GeoJSON**
-    Vector input`"]
-    CRS["`**Proj4js**
-    CRS · reproject`"]
+    FILES["`**Upload**
+    Shapefile ZIP · DXF · GeoJSON`"]
+    PARSE["`**shpjs · dxf-parser · Proj4js**
+    Parse · reproject`"]
     MAP["`**OpenLayers**
-    Map · layers
-    Draw · inspect`"]
+    Draw · display · inspect`"]
+    BASE["`**OpenFreeMap · Nominatim**
+    Basemap · place search`"]
 
     QA["`**Turf.js**
-    Geometry QA
-    Spatial predicates`"]
+    Geometry QA report`"]
+    REG["`**layer-registry.yaml**
+    Providers · services · layers`"]
+    QUERY["`**WFS · ArcGIS REST**
+    Query selected layers by extent`"]
     GEOS["`**GEOS WASM**
-    Prepare geometry
-    Exact intersections`"]
-    GOV["`**GOVMAP WFS**
-    Find layers
-    Query features`"]
-    XPLAN["`**XPLAN ArcGIS**
-    **REST**
-    Find layers · query`"]
-
-    BASE["`**OpenFreeMap**
-    Basemap tiles`"]
-    STYLE["`**ol-mapbox-style**
-    Render map style`"]
-    SEARCH["`**Nominatim**
-    Place search`"]
-    REPORT["`**Reports**
-    QA · intersections
-    Highlight · zoom`"]
+    Exact intersections
+    Turf fallback`"]
+    REPORT["`**Results**
+    Input first · grouped by provider`"]
     PRINT["`**Print**
-    Title · legend
-    PDF export`"]
+    Map · legend · PDF`"]
 
-    UI --> INPUT
-    INPUT --> SHP --> CRS
-    INPUT --> DXF --> CRS
-    INPUT --> GEOJSON --> CRS
-    INPUT --> MAP
-    CRS --> MAP
-
+    FILES --> PARSE --> MAP
+    BASE --> MAP
     MAP --> QA
-    MAP --> GEOS
-    GOV --> GEOS
-    XPLAN --> GEOS
-    GEOS -. fallback .-> QA
-    QA --> REPORT
-    GEOS --> REPORT
-    REPORT --> PRINT
-
-    BASE --> STYLE --> MAP
-    SEARCH --> MAP
+    REG --> QUERY
+    MAP --> QUERY --> GEOS --> REPORT --> PRINT
 ```
 
 

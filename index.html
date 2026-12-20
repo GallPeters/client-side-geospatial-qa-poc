@@ -230,7 +230,7 @@ html,body{height:100%;height:100dvh}
 .print-sheet svg{display:block;width:100%;height:auto;background:#eef2f5;border:1px solid #cbd5dd;border-radius:3px}
 .print-preview-legend{justify-content:center}
 .legend-entry small{color:#7a8997;font-weight:500}
-.wizard-step[data-step="4"] .step-heading,.print-title-label{text-align:center}
+.wizard-step[data-step="5"] .step-heading,.print-title-label{text-align:center}
 .print-title-input{text-align:center}
 @media print{
 .print-header{display:grid!important;grid-template-columns:1fr auto 1fr}
@@ -270,7 +270,11 @@ html,body{height:100%;height:100dvh}
 .reg-badge.muted{background:#f1f4f7;color:#7d8c99;font-weight:500}
 .reg-row input[type=color]{flex:none;width:26px;height:24px;padding:1px;border:1px solid #e1e7ed;border-radius:5px;background:#fff}
 /* input layer: always the first and most prominent item of the intersection results */
-.input-result{margin-top:12px}
+.input-result{margin-top:4px}
+.apply-intersects{margin-top:10px}
+.review-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.review-head .step-heading{margin:0}
+.wizard-step[data-step="4"] .intersection-report{max-height:none;overflow:visible}
 .input-result-card{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1.5px solid var(--input-color,#2474d2);border-radius:11px;background:linear-gradient(0deg,rgba(255,255,255,.93),rgba(255,255,255,.93)),var(--input-color,#2474d2);color:var(--ink);text-align:right;box-shadow:0 2px 8px rgba(20,38,58,.08)}
 .input-result-card:hover{box-shadow:0 3px 12px rgba(20,38,58,.14)}
 .input-result-card i{flex:none;width:16px;height:16px;border-radius:4px;background:var(--input-color,#2474d2);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
@@ -312,7 +316,7 @@ html,body{height:100%;height:100dvh}
   <aside class="sidebar" id="sidebar" aria-label="תהליך עבודה">
     <div class="sidebar-head">
       <h1 class="sidebar-title"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#1b3045"/><path d="M5.5 8.2 12 4.5l6.5 3.7v7.6L12 19.5l-6.5-3.7z" stroke="#7fb4f0" fill="none" stroke-width="1.5" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.2 10" stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>TerraCheck</h1>
-      <span class="wizard-step-count" id="wizardStepCount" aria-live="polite">שלב 1 מתוך 4</span>
+      <span class="wizard-step-count" id="wizardStepCount" aria-live="polite">שלב 1 מתוך 5</span>
     </div>
     <div class="wizard-progress" aria-hidden="true"><span id="wizardProgressFill"></span></div>
     <div class="sidebar-body">
@@ -353,15 +357,16 @@ html,body{height:100%;height:100dvh}
           <div class="remote-list-tools"><input class="input remote-filter" id="remoteFilter" type="search" placeholder="סינון שכבות…" aria-label="סינון רשימת השכבות" autocomplete="off"><button class="remote-select-all" id="toggleAllRemote" type="button" disabled>בחר הכול</button></div>
           <div class="remote-layer-list" id="remoteLayerChecks"><div class="no-results">טוען שכבות…</div></div>
         </details>
-        <div class="intersect-actions">
-          <button class="btn primary" id="applyIntersects" type="button" disabled>הצג חיתוכים</button>
-          <button class="btn" id="clearSelection" type="button" disabled>נקה בחירה</button>
-        </div>
+        <button class="btn primary full apply-intersects" id="applyIntersects" type="button" disabled>הצג חיתוכים</button>
+      </section>
+
+      <section class="wizard-step" data-step="4" aria-labelledby="reviewHeading">
+        <div class="review-head"><h2 class="step-heading" id="reviewHeading">בחינת חיתוכים</h2><button class="btn" id="clearSelection" type="button" disabled>נקה בחירה</button></div>
         <div class="input-result" id="inputResultCard" hidden></div>
         <div class="intersection-report" id="intersectionReport"></div>
       </section>
 
-      <section class="wizard-step" data-step="4" aria-labelledby="printHeading">
+      <section class="wizard-step" data-step="5" aria-labelledby="printHeading">
         <h2 class="step-heading" id="printHeading">הדפסת מפת חיתוכים</h2>
         <label class="print-title-label" for="printTitle">כותרת המפה</label>
         <input class="input print-title-input" id="printTitle" type="text" value="מפת חיתוכים" maxlength="90">
@@ -424,6 +429,7 @@ html,body{height:100%;height:100dvh}
     const intersectionLayerIds = new Set();
     let intersectionRecords = [];
     let selectedIntersectionFeature = null;
+    const WIZARD_STEPS = 5;   // 1 input · 2 geometry QA · 3 choose layers · 4 review intersections · 5 print
     let currentWizardStep = 1;
     let qcCompletedInputId = null;
     let intersectionCompletedInputId = null;
@@ -508,8 +514,13 @@ html,body{height:100%;height:100dvh}
       const candidates=[p.name,p.NAME,p.pl_number,p.PL_NUMBER,p.plan_number,p.PLAN_NUMBER,p.pl_name,p.PL_NAME,p.plan_name,p.PLAN_NAME,p.gush_num,p.GUSH_NUM,p.parcel_num,p.PARCEL_NUM,p.id,p.ID,p.fid,p.FID,p.OBJECTID,p.objectid,p._qaId,feature?.id];
       return String(candidates.find(v=>v!==undefined&&v!==null&&String(v).trim()!=='')??fallback);
     }
-    function layerStyle(color){
-      return new ol.style.Style({fill:new ol.style.Fill({color:`${color}2e`}),stroke:new ol.style.Stroke({color,width:2}),image:new ol.style.Circle({radius:5.5,fill:new ol.style.Fill({color}),stroke:new ol.style.Stroke({color:'#fff',width:1.5})})});
+    const INPUT_Z=5000;   // the user's drawn / uploaded input always renders above every result layer (highlight stays on top)
+    function inputStyle(color){
+      return [new ol.style.Style({stroke:new ol.style.Stroke({color:'rgba(255,255,255,.95)',width:5.5})}),
+        new ol.style.Style({fill:new ol.style.Fill({color:`${color}24`}),stroke:new ol.style.Stroke({color,width:2.6}),image:new ol.style.Circle({radius:6.5,fill:new ol.style.Fill({color}),stroke:new ol.style.Stroke({color:'#fff',width:2})})})];
+    }
+    function resultStyle(color){   // light fill so stacked results never hide the basemap
+      return new ol.style.Style({fill:new ol.style.Fill({color:`${color}12`}),stroke:new ol.style.Stroke({color:`${color}b3`,width:1.4}),image:new ol.style.Circle({radius:4.5,fill:new ol.style.Fill({color:`${color}cc`}),stroke:new ol.style.Stroke({color:'#fff',width:1.2})})});
     }
     function parseCrsName(value){
       const text=String(value||'').trim().toUpperCase();
@@ -575,8 +586,8 @@ html,body{height:100%;height:100dvh}
       }))};
       const color=PALETTE[(layers.size)%PALETTE.length];
       const source=new ol.source.Vector({features:buildMapFeatures(normalized),wrapX:false});
-      const light=source.getFeatures().length<4000;const vectorLayer=new ol.layer.Vector({source,style:layerStyle(color),visible:true,updateWhileAnimating:light,updateWhileInteracting:light});
-      vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(20+layers.size);map.addLayer(vectorLayer);
+      const light=source.getFeatures().length<4000;const isInput=isCheckableLayer({kind});const vectorLayer=new ol.layer.Vector({source,style:isInput?inputStyle(color):resultStyle(color),visible:true,updateWhileAnimating:light,updateWhileInteracting:light});
+      vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(isInput?INPUT_Z:20+layers.size);map.addLayer(vectorLayer);
       const item={id,name:safeName(name),kind,color,geojson:normalized,source,layer:vectorLayer,...metadata};
       layers.set(id,item);
       if(['SHAPEFILE','DXF','GEOJSON','DRAWING'].includes(kind))lastLocalLayerId=id;
@@ -634,7 +645,7 @@ html,body{height:100%;height:100dvh}
     }
     // ── Registry-driven layer picker: provider → service → (group layer) → layer. Selection lives in selectedKeys, so
     //    group checkboxes act on every descendant even when a branch is collapsed and therefore not rendered. ──
-    const STATUS_LABEL={cors_blocked:'חסום CORS',auth_required:'דורש הרשאה',unavailable:'לא זמין',visualization_only:'תצוגה בלבד'};
+    const STATUS_LABEL={cors_blocked:'נחסם בדפדפן',auth_required:'דורש הרשאה',unavailable:'לא זמין',visualization_only:'תצוגה בלבד'};
     const USAGE_LABEL={visualization:'תצוגה בלבד',download:'טבלה / הורדה'};
     const RENDER_ROW_LIMIT=800;
     let renderedNodes=new Map();
@@ -775,18 +786,18 @@ html,body{height:100%;height:100dvh}
         const key=event.target.dataset.remoteColor,color=event.target.value;
         remoteColors.set(key,color);
         const item=[...layers.values()].find(layer=>layer.serviceKey===key);
-        if(item){item.color=color;item.layer.setStyle(layerStyle(color));updatePrintLegend();}
+        if(item){item.color=color;item.layer.setStyle(resultStyle(color));updatePrintLegend();}
       }
     });
     $('remoteLayerChecks').addEventListener('input',event=>{
       if(!event.target.matches('[data-remote-color]'))return;
       const key=event.target.dataset.remoteColor,color=event.target.value;remoteColors.set(key,color);
       const item=[...layers.values()].find(layer=>layer.serviceKey===key);
-      if(item){item.color=color;item.layer.setStyle(layerStyle(color));updatePrintLegend();}
+      if(item){item.color=color;item.layer.setStyle(resultStyle(color));updatePrintLegend();}
     });
     $('activeInputColor').addEventListener('input',event=>{
       const item=layers.get(lastLocalLayerId);if(!item)return;
-      item.color=event.target.value;item.layer.setStyle(layerStyle(item.color));updatePrintLegend();renderInputCard();
+      item.color=event.target.value;item.layer.setStyle(inputStyle(item.color));updatePrintLegend();renderInputCard();
     });
 
     // ── Input plumbing: results reset, input replacement, source selector, file picker / drag-drop, DXF CRS prompt ──
@@ -1861,8 +1872,8 @@ html,body{height:100%;height:100dvh}
     function ensureDrawingLayer(){
       if(drawingLayerItem&&layers.has(drawingLayerItem.id))return drawingLayerItem;
       const id=`layer-${++layerSerial}`,color=PALETTE[(layers.size)%PALETTE.length];
-      const vectorLayer=new ol.layer.Vector({source:drawingSource,style:layerStyle(color),visible:true});
-      vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(30);map.addLayer(vectorLayer);
+      const vectorLayer=new ol.layer.Vector({source:drawingSource,style:inputStyle(color),visible:true});
+      vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(INPUT_Z);map.addLayer(vectorLayer);
       drawingLayerItem={id,name:'שרטוט',kind:'DRAWING',color,geojson:{type:'FeatureCollection',features:[]},source:drawingSource,layer:vectorLayer};
       layers.set(id,drawingLayerItem);lastLocalLayerId=id;refreshLayerUI(id);return drawingLayerItem;
     }
@@ -2005,7 +2016,7 @@ html,body{height:100%;height:100dvh}
       const chosen=[...selectedKeys].filter(key=>registry.defs.has(key));
       if(!chosen.length){toast('יש לבחור לפחות שכבת שירות אחת.');return;}
       const button=$('applyIntersects');setBusy(button,true,'טוען…');
-      clearIntersectionResults(true);
+      clearIntersectionResults(true);setWizardStep(4);
       const spatialFilter={features:active.geojson.features,operation:'Intersects',originalOperation:'intersects',remoteIsSource:false,geos:null};
       const loaded=[],errors=[],notes=[];let progress={done:0,total:chosen.length},summary=null,aborted=false;
       const inputWarnings=()=>{
@@ -2036,7 +2047,7 @@ html,body{height:100%;height:100dvh}
             if(note)notes.push(`אזהרה · ${def.name}: ${note}`);
             if(!item)return;
             item.kind='INTERSECTION';item.intersectionResult=true;item.layer.set('intersectionResult',true);
-            const color=defaultRemoteColor(def);item.color=color;item.layer.setStyle(layerStyle(color));
+            const color=defaultRemoteColor(def);item.color=color;item.layer.setStyle(resultStyle(color));
             item.layer.setZIndex(500+index);intersectionLayerIds.add(item.id);
             loaded.push(item);loaded.sort((a,b)=>a.layer.getZIndex()-b.layer.getZIndex());
             updatePrintLegend();
@@ -2086,23 +2097,23 @@ html,body{height:100%;height:100dvh}
     function wizardCanAdvance(){
       if(currentWizardStep===1){const item=layers.get(lastLocalLayerId);return !!item&&isCheckableLayer(item)&&item.geojson.features.length>0;}
       if(currentWizardStep===2)return qcCompletedInputId===lastLocalLayerId&&!!lastLocalLayerId;
-      if(currentWizardStep===3)return intersectionCompletedInputId===lastLocalLayerId&&!!lastLocalLayerId;
+      if(currentWizardStep===3||currentWizardStep===4)return intersectionCompletedInputId===lastLocalLayerId&&!!lastLocalLayerId;
       return false;
     }
     function refreshWizardNav(){
       const back=$('wizardBack'),next=$('wizardNext');
       if(!back||!next)return;
       back.disabled=currentWizardStep===1;
-      next.hidden=currentWizardStep===4;
-      next.disabled=currentWizardStep===4||!wizardCanAdvance();
-      next.textContent=currentWizardStep===3?'לתצוגת הדפסה':'המשך';
-      $('wizardStepCount').textContent=`שלב ${currentWizardStep} מתוך 4`;
-      $('wizardProgressFill').style.width=`${currentWizardStep*25}%`;
+      next.hidden=currentWizardStep===WIZARD_STEPS;
+      next.disabled=currentWizardStep===WIZARD_STEPS||!wizardCanAdvance();
+      next.textContent=currentWizardStep===3?'לתוצאות':currentWizardStep===4?'לתצוגת הדפסה':'המשך';
+      $('wizardStepCount').textContent=`שלב ${currentWizardStep} מתוך ${WIZARD_STEPS}`;
+      $('wizardProgressFill').style.width=`${currentWizardStep*100/WIZARD_STEPS}%`;
     }
     function setWizardStep(step){
-      currentWizardStep=Math.max(1,Math.min(4,Number(step)||1));
+      currentWizardStep=Math.max(1,Math.min(WIZARD_STEPS,Number(step)||1));
       document.querySelectorAll('.wizard-step').forEach(section=>section.classList.toggle('active',Number(section.dataset.step)===currentWizardStep));
-      if(currentWizardStep===4)updatePrintLegend();if(currentWizardStep===3)$('remotePicker').open=true;
+      if(currentWizardStep===WIZARD_STEPS)updatePrintLegend();if(currentWizardStep===3)$('remotePicker').open=true;
       refreshWizardNav();
       const body=document.querySelector('.sidebar-body');if(body)body.scrollTop=0;
       requestAnimationFrame(()=>map.updateSize());
@@ -2130,7 +2141,7 @@ html,body{height:100%;height:100dvh}
     }
     function orderedResultLayers(){return [...intersectionLayerIds].map(id=>layers.get(id)).filter(Boolean).sort((a,b)=>a.layer.getZIndex()-b.layer.getZIndex());}
     let previewQueued=false;
-    function schedulePrintPreview(){if(currentWizardStep!==4||previewQueued)return;previewQueued=true;requestAnimationFrame(()=>{previewQueued=false;updatePrintPreview();});}
+    function schedulePrintPreview(){if(currentWizardStep!==WIZARD_STEPS||previewQueued)return;previewQueued=true;requestAnimationFrame(()=>{previewQueued=false;updatePrintPreview();});}
     // תצוגה מקדימה של דף ההדפסה: שרטוט וקטורי של כל השכבות באותו יחס מידות של המפה המודפסת.
     function updatePrintPreview(){
       const svg=$('printSheetMap'),sheet=$('printSheet');if(!svg||!sheet)return;
