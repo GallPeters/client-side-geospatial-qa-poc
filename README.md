@@ -36,7 +36,7 @@ One static `.fgb` file per dataset; no GIS server. The browser reads only featur
 
 ```bash
 ogr2ogr -f FlatGeobuf parcels.fgb parcels.shp -t_srs EPSG:4326 -lco SPATIAL_INDEX=YES
-aws s3 cp parcels.fgb s3://<bucket>/terracheck/
+aws s3 cp parcels.fgb s3://<bucket>/terracheck/ --cache-control no-cache
 ```
 
 **2. Register** in [`tools/registry-sources.json`](./tools/registry-sources.json), then `python3 tools/discover_registry.py`
@@ -57,7 +57,7 @@ File = `<id>.fgb` (or set `"file"`). Non-WGS84: add `"crs": "EPSG:2039"`.
    "AllowedHeaders": ["Range"], "ExposeHeaders": ["Content-Range", "Accept-Ranges", "Content-Length", "ETag"] }]
 ```
 
-Files are public. New data → new file name.
+Files are public. Update = re-run the upload (same name; update off-hours).
 
 ## Performance
 
