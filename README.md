@@ -24,55 +24,47 @@
 ## Workflow
 
 ```mermaid
+%%{init: {"htmlLabels": false, "flowchart": {"htmlLabels": false, "wrappingWidth": 1000, "useMaxWidth": false, "nodeSpacing": 30, "rankSpacing": 38}}}%%
 flowchart TD
-    APP["`**HTML · CSS · JavaScript**
-    Upload · draw · interface`"]
+    UI["<b>HTML · CSS</b><br/><b>JavaScript</b><br/>App · UI<br/>Reports · print"]
+    INPUT["Input<br/>Upload · draw"]
 
-    SHP["`**shpjs · JSZip**
-    Shapefile ZIP`"]
-    DXF["`**dxf-parser**
-    DXF parsing`"]
-    GEOJSON["`**GeoJSON**
-    Feature input`"]
-    CRS["`**Proj4js**
-    CRS · reproject`"]
-    MAP["`**OpenLayers**
-    Map · draw · inspect`"]
+    SHP["<b>shpjs · JSZip</b><br/>Shapefile ZIP"]
+    DXF["<b>dxf-parser</b><br/>DXF import"]
+    GEOJSON["<b>GeoJSON</b><br/>Vector input"]
+    CRS["<b>Proj4js</b><br/>CRS transform"]
+    MAP["<b>OpenLayers</b><br/>Map · draw<br/>Inspect"]
 
-    QA["`**Turf.js**
-    Geometry QA · fallback`"]
-    GEOS["`**GEOS WASM**
-    Prepare · intersect`"]
-    GOV["`**GOVMAP WFS**
-    Discover · query`"]
-    XPLAN["`**XPLAN ArcGIS REST**
-    Discover · query`"]
+    QA["<b>Turf.js</b><br/>Geometry QA"]
+    GEOS["<b>GEOS WASM</b><br/>Prepare<br/>Spatial test"]
+    GOV["<b>GOVMAP WFS</b><br/>Catalog<br/>Query"]
+    XPLAN["<b>XPLAN ArcGIS</b><br/><b>REST</b><br/>Catalog<br/>Query"]
 
-    BASE["`**OpenFreeMap**
-    Basemap tiles`"]
-    STYLE["`**ol-mapbox-style**
-    Apply map style`"]
-    SEARCH["`**Nominatim**
-    Place search`"]
+    BASE["<b>OpenFreeMap</b><br/>Basemap tiles"]
+    STYLE["<b>ol-mapbox-style</b><br/>Map styling"]
+    SEARCH["<b>Nominatim</b><br/>Place search"]
+    REPORT["<b>Reports</b><br/>QA · spatial<br/>Highlight<br/>Zoom"]
+    PRINT["<b>Print</b><br/>Title · legend<br/>PDF export"]
 
-    OUTPUT["`**HTML · CSS · JavaScript**
-    Reports · results · PDF`"]
-
-    APP --> SHP --> CRS
-    APP --> DXF --> CRS
-    APP --> GEOJSON --> CRS
-    APP --> MAP
+    UI --> INPUT
+    INPUT --> SHP --> CRS
+    INPUT --> DXF --> CRS
+    INPUT --> GEOJSON --> CRS
+    INPUT --> MAP
     CRS --> MAP
 
-    MAP --> QA --> OUTPUT
+    MAP --> QA
     MAP --> GEOS
     GOV --> GEOS
     XPLAN --> GEOS
-    GEOS --> OUTPUT
     GEOS -. fallback .-> QA
+    QA --> REPORT
+    GEOS --> REPORT
+    REPORT --> PRINT
 
     BASE --> STYLE --> MAP
     SEARCH --> MAP
 ```
+
 
 *Supported input: Shapefile (ZIP with PRJ), DXF and GeoJSON; features can also be drawn directly on the map.*
