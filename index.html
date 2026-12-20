@@ -1,88 +1,2281 @@
-#  <img src="./terracheck-icon.png" width="38" height="38" alt="" align="absmiddle" /> TerraCheck
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#1b3045">
+  <meta name="description" content="סביבת GIS בדפדפן לייבוא נתונים, בדיקות תקינות גאומטריות וניתוח מרחבי מול שירותי מפה ממשלתיים ועירוניים בישראל.">
+  <title>TerraCheck — בדיקות GIS מרחביות</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin><link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/ol-mapbox-style@12.5.0/dist/olms.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@turf/turf@7.4.0/turf.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/proj4@2.12.1/dist/proj4.js"></script>
+  <style>
+    :root{--ink:#18293a;--muted:#718093;--line:#e5ebf0;--paper:#fff;--canvas:#f2f5f7;--navy:#1b3045;--blue:#2474d2;--blue-soft:#edf5ff;--teal:#139b8a;--red:#c94e55;--amber:#b77924;--shadow:0 12px 34px rgba(23,43,64,.13),0 2px 7px rgba(23,43,64,.06);--radius:13px}
+    *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;font-family:Arial,"Segoe UI",sans-serif;color:var(--ink);background:var(--canvas)}button,input,select{font:inherit}button{cursor:pointer}#map{position:absolute;inset:0;background:#eaf0f2;direction:ltr}.ol-viewport{direction:ltr}.ol-control button{background:#fff!important;color:var(--ink)!important;border-radius:8px!important}.ol-zoom{right:18px!important;left:auto!important;top:18px!important;bottom:auto!important;background:transparent!important}.ol-attribution{right:18px!important;left:auto!important;bottom:7px!important;border-radius:8px!important;max-width:min(55vw,500px)}.ol-scale-line{display:none!important}
+    .topbar{position:absolute;z-index:20;top:16px;left:18px;right:auto;width:min(390px,calc(100vw - 80px));height:48px;display:flex;align-items:center;padding:0 12px;background:rgba(255,255,255,.96);border:1px solid rgba(255,255,255,.9);border-radius:13px;box-shadow:var(--shadow);backdrop-filter:blur(12px)}.search-wrap{width:100%;position:relative}.search-box{height:36px;display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:9px;padding:0 10px;background:#f8fafc}.search-box:focus-within{border-color:#9dc5f2;box-shadow:0 0 0 3px rgba(36,116,210,.09);background:#fff}.search-box svg{width:16px;height:16px;color:#8493a2;flex:none}.search-box input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--ink);font-size:14px;text-align:right}.search-box input::placeholder{color:#9aa7b3}.search-results{display:none;position:absolute;top:43px;right:0;left:0;z-index:40;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow);border-radius:11px;overflow:hidden;max-height:45vh;overflow-y:auto}.search-results.show{display:block}.search-result{display:block;width:100%;text-align:right;border:0;border-bottom:1px solid #f0f3f6;background:#fff;padding:10px 12px;color:var(--ink)}.search-result:last-child{border-bottom:0}.search-result:hover{background:#f5f9fd}.search-result strong{display:block;font-size:14px}.search-result span{display:block;color:var(--muted);font-size:12px;margin-top:3px;line-height:1.45}
+    .sidebar{position:absolute;z-index:15;left:18px;right:auto;top:74px;width:min(405px,calc(100vw - 36px));max-height:calc(100vh - 92px);display:flex;flex-direction:column;background:rgba(255,255,255,.97);border:1px solid rgba(255,255,255,.9);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;backdrop-filter:blur(14px)}.sidebar-head{display:flex;align-items:center;justify-content:space-between;padding:10px 13px;min-height:42px;border-bottom:1px solid var(--line)}.sidebar-title{margin:0;font-size:13px;font-weight:800;letter-spacing:.01em}.sidebar-title span{color:#8795a2;font-weight:500}.collapse-btn{display:grid;place-items:center;border:0;background:#f1f4f7;color:#64778a;width:26px;height:26px;border-radius:7px;font-size:16px}.sidebar-body{padding:11px 12px 12px;overflow:auto;min-height:0}.sidebar.collapsed .sidebar-body{display:none}.sidebar.collapsed{height:auto;max-height:none}.action-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}.tool-action{min-width:0;min-height:37px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 8px;border:1px solid #e0e7ed;border-radius:9px;background:#fff;color:#40566b;font-size:10px;font-weight:750;white-space:nowrap;transition:.15s}.tool-action:hover{border-color:#b8d2eb;background:#f7fbff;color:#176fc4}.tool-action svg{width:15px;height:15px;flex:none}.tool-action.primary{border-color:var(--blue);background:var(--blue);color:#fff}.tool-action.primary:hover{background:#1765be}.tool-action:disabled{opacity:.45;cursor:not-allowed}.tool-action .chevron{transition:transform .15s}.sidebar.spatial-open .tool-action .chevron{transform:rotate(180deg)}.upload-meta{display:none}.spatial-controls{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #edf1f4}.sidebar.spatial-open .spatial-controls{display:block}.spatial-grid{display:grid;grid-template-columns:1fr 1.15fr 1fr;gap:6px}.spatial-cell{min-width:0}.spatial-cell label{display:block;margin:0 0 4px 2px;color:#8996a3;font-size:9px;font-weight:800}.select,.input{width:100%;min-width:0;min-height:34px;border:1px solid #dfe6ec;border-radius:8px;padding:6px 7px;outline:0;background:#fff;color:var(--ink);font-size:10px}.select:focus,.input:focus{border-color:#8ebbe9;box-shadow:0 0 0 3px rgba(36,116,210,.08)}.select:disabled{background:#f4f6f8;color:#9aa5af}.field-hint{display:none}.buffer-field{display:none;margin-top:8px}.buffer-field label{display:block;margin-bottom:4px;color:#718092;font-size:9px}.buffer-field input{min-height:31px}.operation-actions{display:flex;align-items:center;gap:8px;margin-top:8px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;border:1px solid #dfe6ec;padding:0 11px;border-radius:8px;color:#526477;background:#fff;font-size:10px;font-weight:750;transition:.15s}.btn:hover{border-color:#c5d4e2;background:#f9fbfd}.btn.primary{border-color:var(--blue);color:#fff;background:var(--blue)}.btn:disabled{opacity:.5;cursor:not-allowed}.operation-actions .helper{margin:0;color:#8d9aa6;font-size:8px;line-height:1.4;flex:1}
+    .qc-row{display:flex;align-items:center;gap:8px;margin-top:8px}.qc-row label{font-size:9px;color:#718092;white-space:nowrap}.qc-row .select{min-height:30px;flex:1;font-size:9px}.drawing-controls{display:none;margin-top:9px;padding:9px 0 1px;border-top:1px solid #edf1f4}.sidebar.drawing-open .drawing-controls{display:block}.draw-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;align-items:end}.draw-row label{display:block;margin:0 0 4px 2px;color:#8996a3;font-size:9px;font-weight:800}.draw-row .select{height:34px;min-height:34px}.draw-row .btn{min-height:34px;white-space:nowrap}.draw-help{display:none}.tool-action.drawing-active{border-color:#9bc4ec;background:#eef6ff;color:#176fc4}.section-heading{display:flex;align-items:center;justify-content:space-between;margin:13px 0 7px}.section-heading h2{margin:0;color:#5d6d7c;font-size:10px;font-weight:800}.count-pill{padding:3px 7px;border-radius:100px;background:#edf2f6;color:#718096;font-size:9px;font-weight:700}.layer-list{display:flex;flex-direction:column;gap:6px;max-height:190px;overflow:auto}.layer-card{display:flex;align-items:center;gap:8px;padding:7px;border:1px solid #e7edf2;border-radius:9px;background:#fff;min-width:0}.layer-check{width:14px;height:14px;accent-color:var(--blue);margin:0;flex:none}.layer-symbol{position:relative;display:grid;place-items:center;width:23px;height:20px;flex:none;color:var(--layer-color)}.layer-symbol.point:before{content:"";width:9px;height:9px;border:1.5px solid #fff;border-radius:50%;background:var(--layer-color);box-shadow:0 0 0 1px var(--layer-color)}.layer-symbol.line:before{content:"";width:19px;border-top:3px solid var(--layer-color);transform:rotate(-25deg)}.layer-symbol.polygon:before{content:"";width:16px;height:12px;border:1.5px solid var(--layer-color);background:color-mix(in srgb,var(--layer-color) 20%,transparent);transform:skew(-12deg)}.layer-symbol.mixed:before{content:"";width:10px;height:10px;border:1.5px solid var(--layer-color);border-radius:50%;background:var(--layer-color)}.layer-symbol.mixed:after{content:"";position:absolute;left:1px;right:1px;bottom:3px;border-top:2px solid var(--layer-color);transform:rotate(-20deg)}.layer-info{min-width:0;flex:1}.layer-name{display:block;color:#33465a;font-size:10px;font-weight:750;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.layer-meta{display:block;color:#98a5b1;font-size:8px;margin-top:3px}.layer-color{width:25px;height:23px;padding:1px;border:1px solid #e1e7ed;border-radius:6px;background:#fff;cursor:pointer;flex:none}.layer-color::-webkit-color-swatch-wrapper{padding:1px}.layer-color::-webkit-color-swatch{border:0;border-radius:3px}.layer-color::-moz-color-swatch{border:0;border-radius:3px}.layer-remove{border:0;width:24px;height:24px;display:grid;place-items:center;border-radius:6px;color:#8392a0;background:transparent;font-size:15px;flex:none}.layer-remove:hover{color:var(--red);background:#fff0f0}.empty-state{padding:11px 9px;text-align:center;color:#95a2ae;background:#fafcfd;border:1px dashed #e2e9ef;border-radius:9px;font-size:9px;line-height:1.5}.dxf-row{display:flex;align-items:center;gap:7px;margin-top:7px}.dxf-row label{font-size:9px;color:#718092;white-space:nowrap}.dxf-row input{min-height:29px;font-size:10px}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+    .map-tools{display:none;position:absolute;z-index:8;left:18px;top:18px;display:flex;flex-direction:column;gap:7px}.map-tool{width:37px;height:37px;display:grid;place-items:center;border:1px solid rgba(225,233,239,.95);border-radius:10px;color:#627486;background:rgba(255,255,255,.96);box-shadow:0 5px 14px rgba(23,43,64,.08)}.map-tool:hover{color:var(--blue)}.map-tool svg{width:17px;height:17px}.map-coordinates{display:none!important;position:absolute;z-index:8;right:18px;bottom:14px;padding:6px 9px;color:#6c7e8d;background:rgba(255,255,255,.9);border:1px solid #e7edf2;border-radius:7px;font-size:9px;font-variant-numeric:tabular-nums;direction:ltr}
+    .results-panel{position:absolute;z-index:12;right:18px;left:auto;bottom:18px;width:min(570px,calc(100vw - 500px));max-height:44vh;display:none;flex-direction:column;border:1px solid #e7edf2;border-radius:13px;background:rgba(255,255,255,.97);box-shadow:var(--shadow);backdrop-filter:blur(12px);overflow:hidden}.results-panel.show{display:flex}.results-head{display:flex;align-items:center;gap:9px;padding:10px 12px;border-bottom:1px solid var(--line)}.results-icon{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:#e9f3ff;color:var(--blue);flex:none}.results-icon svg{width:15px;height:15px}.results-title-wrap{flex:1;min-width:0}.results-title{font-size:11px;font-weight:800}.results-subtitle{font-size:9px;color:#8b99a6;margin-top:3px}.results-summary{padding:4px 7px;background:#f1f5f8;border-radius:100px;font-size:9px;color:#607386;font-weight:750;white-space:nowrap}.results-close{border:0;width:25px;height:25px;border-radius:7px;color:#8292a1;background:transparent;font-size:18px}.results-close:hover{background:#f0f4f7}.results-body{overflow:auto;padding:0 10px 9px}.results-table{width:100%;border-collapse:collapse;font-size:9px;text-align:right}.results-table th{position:sticky;top:0;z-index:1;padding:8px 6px;color:#8b99a5;background:#fff;border-bottom:1px solid #edf1f4;font-size:8px}.results-table td{padding:8px 6px;border-bottom:1px solid #f0f3f6;color:#536579;vertical-align:middle;line-height:1.4}.results-table tr:last-child td{border-bottom:0}.severity{display:inline-block;padding:3px 6px;border-radius:5px;font-size:8px;font-weight:800}.severity.error{color:#b5434a;background:#fff0f0}.severity.warning{color:#9a6a20;background:#fff7e8}.zoom-link{border:0;background:transparent;color:var(--blue);font-size:9px;font-weight:750;padding:3px 4px}.no-results{padding:16px 8px;text-align:center;color:#8797a5;font-size:9px;line-height:1.5}
+    .toast{position:absolute;z-index:60;left:50%;bottom:22px;transform:translate(-50%,18px);opacity:0;pointer-events:none;padding:10px 14px;color:#fff;background:#20364b;border-radius:9px;box-shadow:var(--shadow);font-size:10px;font-weight:650;transition:.2s;max-width:min(90vw,560px);text-align:center}.toast.show{opacity:1;transform:translate(-50%,0)}.spinner{width:12px;height:12px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;display:inline-block;animation:spin .7s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+    body.dragging:after{content:"שחררו כאן את קובצי ה-GIS";position:absolute;z-index:100;inset:10px;display:grid;place-items:center;border:3px dashed var(--blue);border-radius:18px;background:rgba(237,245,255,.92);color:#176fc4;font-size:20px;font-weight:800;pointer-events:none}
+    @media(max-width:760px){.topbar{top:10px;left:10px;right:auto;width:min(390px,calc(100vw - 76px))}.sidebar{left:10px;right:auto;top:88px;width:min(430px,calc(100vw - 20px));max-height:calc(100vh - 98px)}.map-tools{display:none}.map-coordinates{display:none}.results-panel{right:10px;left:auto;bottom:10px;width:calc(100vw - 20px);max-height:40vh}.ol-zoom{right:10px!important;left:auto!important;top:10px!important;bottom:auto!important}.ol-attribution{right:10px!important;left:auto!important}}
+    @media(max-width:410px){.action-grid{grid-template-columns:1fr 1fr}.tool-action.spatial{grid-column:auto}.spatial-grid{gap:4px}.select{font-size:9px;padding-inline:4px}.sidebar-body{padding:9px}.results-panel{max-height:43vh}}
 
-**[TerraCheck](https://gallpeters.github.io/client-side-geospatial-qa-poc/)** is a browser-based GIS app for importing or drawing spatial data, checking geometry quality, and finding intersections with public GOVMAP and XPLAN layers. View a **[sample print result](./terracheck-print-result.pdf)**.
+    /* ממשק מינימלי: שלושה אזורי פעולה ודוח בתוך החלונית */
+    .sidebar{top:74px;left:18px;right:auto;width:min(380px,calc(100vw - 36px));max-height:calc(100vh - 92px)}
+    .sidebar-head{min-height:38px;padding:8px 12px}
+    .sidebar-title{font-size:12px;letter-spacing:.02em}
+    .sidebar-body{padding:0 12px 12px;overflow:auto}
+    .workflow-block{padding:12px 0;border-bottom:1px solid #edf1f4}
+    .workflow-block:last-child{border-bottom:0}
+    .workflow-title{margin:0 0 8px;font-size:10px;font-weight:800;color:#526579}
+    .active-input{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:26px;color:#718093;font-size:9px}
+    .active-input span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .active-input input{width:26px;height:24px;padding:1px;border:1px solid #e1e7ed;border-radius:6px;background:#fff}
+    .drawing-controls{display:none;margin-top:8px;padding:0;border:0}
+    .drawing-controls.show{display:block}
+    .draw-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:end}
+    .draw-row label{display:block;margin:0 0 4px 2px;color:#8996a3;font-size:9px;font-weight:700}
+    .draw-row .select,.draw-row .btn{height:33px;min-height:33px;font-size:9px;padding-inline:8px}
+    .dxf-row{margin-top:8px}
+    .dxf-row[hidden]{display:none}
+    .btn.full{width:100%}
+    .remote-picker{border:1px solid #e4eaf0;border-radius:8px;background:#fff}
+    .remote-picker summary{display:flex;justify-content:space-between;align-items:center;padding:9px 10px;cursor:pointer;list-style:none;color:#526579;font-size:10px;font-weight:700}
+    .remote-picker summary::-webkit-details-marker{display:none}
+    .remote-picker summary:after{content:'⌄';color:#8493a2;font-size:13px}
+    .remote-picker[open] summary:after{content:'⌃'}
+    #selectedRemoteCount{margin-right:auto;margin-left:8px;padding:2px 6px;border-radius:8px;background:#eff4f8;color:#6d7e8d;font-size:9px}
+    .remote-list-tools{display:flex;justify-content:flex-start;padding:0 8px 7px}
+    .remote-select-all{min-height:27px;padding:0 9px;border:1px solid #dfe7ee;border-radius:7px;background:#f8fafc;color:#496075;font-size:11px;font-weight:700}
+    .remote-select-all:hover:not(:disabled){background:#edf5fc;border-color:#bfd5e8;color:#176fc4}
+    .remote-select-all:disabled{opacity:.45;cursor:not-allowed}
+    .remote-layer-list{display:flex;flex-direction:column;gap:1px;padding:0 8px 8px;max-height:190px;overflow:auto;border-top:1px solid #edf1f4}
+    .intersect-actions{display:flex;gap:7px;margin-top:8px}
+    .intersect-actions .btn{flex:1}
+    .results-panel{position:static;z-index:auto;width:auto;max-height:none;display:none;margin-top:9px;border:1px solid #e7edf2;border-radius:9px;background:#fff;box-shadow:none;backdrop-filter:none;overflow:hidden}
+    .results-panel.show{display:block}
+    .results-head{padding:8px 9px;border-bottom:1px solid #edf1f4}
+    .results-title{font-size:10px}
+    .results-subtitle{font-size:8px}
+    .results-body{max-height:260px;overflow:auto;padding:0 7px 7px}
+    .results-table{font-size:8px}
+    .results-table th{font-size:8px;padding:6px 4px}
+    .results-table td{padding:6px 4px}
+    .results-summary{font-size:8px}
+    .intersection-report{margin-top:8px;max-height:300px;overflow:auto}
+    .intersection-summary{padding:7px 8px;border-radius:7px;background:#f5f8fa;color:#607386;font-size:9px;margin-bottom:6px}
+    .intersection-row{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;border:1px solid #edf1f4;border-radius:7px;background:#fff;text-align:right;color:#41576b;font-size:9px;margin-top:4px}
+    .intersection-row:hover{background:#f6faff;border-color:#d5e6f6}
+    .intersection-row span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .intersection-row small{color:#8795a2;font-size:8px;white-space:nowrap}
+    .no-results{padding:9px 6px;font-size:9px}
+    .feature-popup{display:none;min-width:170px;max-width:min(300px,75vw);max-height:260px;overflow:auto;padding:9px 10px;background:#fff;border:1px solid #dfe7ee;border-radius:9px;box-shadow:var(--shadow);direction:rtl;font-size:9px;color:#42566a}
+    .feature-popup.show{display:block}
+    .popup-head{display:flex;align-items:center;gap:10px;margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid #edf1f4}
+    .popup-head strong{flex:1;font-size:10px}
+    .popup-head button{border:0;background:transparent;color:#788896;font-size:16px}
+    .popup-field{display:grid;grid-template-columns:minmax(65px,.7fr) minmax(0,1.3fr);gap:7px;padding:3px 0;border-bottom:1px solid #f3f5f7;overflow-wrap:anywhere}
+    .popup-field span:first-child{color:#8a98a5}
+    .ol-zoom{right:18px!important;left:auto!important;top:18px!important;bottom:auto!important}
+    @media(max-width:760px){.sidebar{left:10px;right:auto;top:64px;width:min(390px,calc(100vw - 20px));max-height:calc(100vh - 74px)}.topbar{left:10px;right:auto;top:10px;width:min(390px,calc(100vw - 72px))}.ol-zoom{right:10px!important;left:auto!important;top:10px!important}}
+  
+    /* Wizard layout: compact floating panel, larger readable controls. */
+    .sidebar{top:74px;left:18px;right:auto;width:min(365px,calc(100vw - 36px));max-height:min(690px,calc(100vh - 92px));border-radius:15px}
+    .sidebar-head{min-height:48px;padding:10px 15px}
+    .sidebar-title{font-size:16px;font-weight:800}
+    .wizard-step-count{font-size:12px;font-weight:700;color:#718093;white-space:nowrap}
+    .wizard-progress{height:4px;background:#edf2f6;overflow:hidden}
+    .wizard-progress span{display:block;width:25%;height:100%;background:var(--blue);border-radius:4px;transition:width .18s ease}
+    .sidebar-body{padding:6px 15px 14px;overflow:auto}
+    .wizard-step{display:none;padding:12px 0 10px;min-height:150px}
+    .wizard-step.active{display:block;animation:wizard-in .16s ease-out}
+    @keyframes wizard-in{from{opacity:.45;transform:translateX(7px)}to{opacity:1;transform:translateX(0)}}
+    .step-heading{margin:0 0 14px;color:#263d52;font-size:19px;line-height:1.25;font-weight:800}
+    .select,.input{min-height:44px;padding:9px 11px;border-radius:9px;font-size:14px}
+    .btn{min-height:43px;padding:0 14px;border-radius:9px;font-size:13px;font-weight:750}
+    .btn.full{width:100%}
+    .drawing-controls.show{display:block;margin-top:12px;padding-top:12px;border-top:1px solid #edf1f4}
+    .draw-row{grid-template-columns:minmax(0,1fr) auto auto;gap:7px;align-items:end}
+    .draw-row label{font-size:12px;margin-bottom:5px}
+    .draw-row .select,.draw-row .btn{height:42px;min-height:42px;font-size:12px;padding-inline:8px}
+    .active-input{margin-top:12px;min-height:34px;font-size:12px}
+    .active-input input{width:30px;height:28px}
+    .remote-picker{border-radius:10px}
+    .remote-picker summary{padding:12px;font-size:14px}
+    .remote-layer-list{max-height:245px;padding:3px 10px 10px}
+    .intersect-actions{gap:8px;margin-top:12px}
+    .intersect-actions .btn{flex:1}
+    .results-panel{margin-top:12px;border-radius:10px}
+    .results-head{padding:10px 11px}
+    .results-title{font-size:13px}
+    .results-subtitle{font-size:11px}
+    .results-summary{font-size:11px}
+    .results-body{max-height:min(42vh,360px);padding:0 9px 9px}
+    .results-table{font-size:11px}
+    .results-table th{font-size:10px;padding:9px 6px}
+    .results-table td{padding:9px 6px}
+    .severity{font-size:10px}
+    .zoom-link{font-size:11px}
+    .no-results{font-size:12px;padding:13px 8px}
+    .intersection-report{margin-top:12px;max-height:min(40vh,340px)}
+    .intersection-summary{font-size:12px;padding:9px 10px}
+    .intersection-row{padding:10px;font-size:12px;min-height:39px}
+    .intersection-row small{font-size:10px}
+    .wizard-nav{position:sticky;bottom:-14px;z-index:5;display:flex;gap:9px;padding:12px 0 4px;border-top:1px solid #edf1f4;margin-top:8px;background:rgba(255,255,255,.98)}
+    .wizard-nav .btn{flex:1}
+    .wizard-nav [hidden]{display:none!important}
+    .print-title-label{display:block;font-size:12px;font-weight:700;color:#65788a;margin:0 0 6px}
+    .print-title-input{margin-bottom:12px}
+    .print-preview-legend{display:flex;flex-wrap:wrap;gap:9px;padding:12px;border:1px solid #e6edf2;border-radius:10px;background:#fbfcfd;min-height:50px;margin:0 0 14px}
+    .legend-entry{display:inline-flex;align-items:center;gap:7px;color:#42586d;font-size:12px;font-weight:650}
+    .legend-entry i{display:inline-block;width:13px;height:13px;border-radius:3px;background:var(--legend-color);border:1px solid color-mix(in srgb,var(--legend-color) 75%,#24394d)}
+    .legend-empty{font-size:12px;color:#7b8996}
+    .print-button{min-height:46px}
+    .print-header,.print-legend{display:none}
+    .ol-zoom{right:18px!important;left:auto!important;top:18px!important;bottom:auto!important}
+    @media(max-width:760px){
+      .sidebar{left:10px;right:auto;top:64px;width:min(390px,calc(100vw - 20px));max-height:calc(100vh - 74px)}
+      .topbar{left:10px;right:auto;top:10px;width:min(390px,calc(100vw - 72px))}
+      .ol-zoom{right:10px!important;left:auto!important;top:10px!important}
+    }
+    @page{size:A4 landscape;margin:0}
+    .print-north-arrow{display:none}
+    @media print{
+      html,body{width:100%;height:100%;margin:0!important;overflow:hidden!important;background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      body:after{content:"";position:fixed;z-index:20000;inset:5mm;border:.25mm solid #aebbc6;pointer-events:none}
+      .topbar,.sidebar,.toast,.feature-popup,.ol-zoom,.map-tools{display:none!important}
+      #map{position:fixed!important;top:29mm!important;right:10mm!important;bottom:40mm!important;left:10mm!important;inset:29mm 10mm 40mm 10mm!important;width:auto!important;height:auto!important;overflow:hidden!important;background:#fff!important;border:.35mm solid #4b6072!important;box-shadow:none!important;}
+      #map .ol-viewport{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;overflow:hidden!important}
+      #map canvas{max-width:none!important}
+      .print-header{display:flex!important;position:fixed;z-index:10001;top:8mm;left:10mm;right:10mm;height:16mm;align-items:center;justify-content:space-between;gap:12px;padding:2.5mm 5mm;background:#fff;border:.25mm solid #cbd5dd;border-radius:1.5mm;direction:rtl}
+      .print-header h1{margin:0;font-size:19pt;line-height:1.1;color:#1d3042}
+      .print-header span{font-size:9pt;color:#657789;white-space:nowrap}
+      .print-legend{display:flex!important;position:fixed;z-index:10001;bottom:8mm;left:10mm;right:10mm;height:25mm;max-height:25mm;overflow:hidden;align-items:center;justify-content:flex-start;gap:5mm;flex-wrap:wrap;padding:2mm 5mm;background:#fff;border:.25mm solid #cbd5dd;border-radius:1.5mm;direction:rtl}
+      .print-legend>strong{font-size:10pt;color:#1d3042;margin-left:2mm}
+      .print-legend .legend-entry,.print-legend .legend-empty{font-size:8.5pt;color:#34495e;white-space:nowrap}
+      .print-legend .legend-entry i{width:4mm;height:4mm;border-radius:.6mm}
+      .print-north-arrow{display:flex!important;position:absolute;z-index:1000;top:5mm;right:5mm;align-items:center;flex-direction:column;gap:0;padding:1.2mm 1.5mm;background:rgba(255,255,255,.92);border:.2mm solid #cbd5dd;border-radius:1mm;color:#21384d;font-size:7.5pt;font-weight:800;line-height:1}
+      .print-north-arrow svg{display:block;width:7mm;height:10mm}
+      .ol-scale-line{display:block!important;left:5mm!important;right:auto!important;bottom:5mm!important;top:auto!important;z-index:1000!important;padding:1mm 1.5mm!important;background:rgba(255,255,255,.94)!important;border:.2mm solid #cbd5dd!important;border-radius:1mm!important}
+      .ol-scale-line-inner{font-size:7pt!important;color:#263d52!important;border-color:#263d52!important}
+      .ol-scale-bar{border-color:#263d52!important}
+      .ol-scale-step-marker{border-color:#263d52!important}
+      .ol-scale-text,.ol-scale-step-text{font-size:6.5pt!important;color:#263d52!important}
+      .ol-attribution{display:block!important;right:5mm!important;left:auto!important;bottom:5mm!important;max-width:55mm!important;font-size:5.5pt!important;opacity:.85!important;background:rgba(255,255,255,.9)!important}
+      .ol-attribution button{display:none!important}
+      .ol-attribution ul{display:block!important}
+    }
+  </style>
+  <style id="polish">
+@media screen{
+:root{--ink:#16273a;--blue:#1f66c1;--shadow:0 18px 48px rgba(20,38,58,.16),0 2px 6px rgba(20,38,58,.07)}
+html,body{font-family:Heebo,"Segoe UI",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+html,body{height:100%;height:100dvh}
+.topbar,.sidebar{border:1px solid rgba(22,39,58,.07)}
+.topbar{width:min(365px,calc(100vw - 36px));height:52px;border-radius:15px}
+.search-box{height:38px;border-radius:10px}
+.sidebar{top:80px;border-radius:16px;max-height:min(700px,calc(100vh - 98px));max-height:min(700px,calc(100dvh - 98px))}
+.sidebar-head{min-height:54px;padding:12px 16px}
+.sidebar-title{display:flex;align-items:center;gap:9px;font-size:17px;font-weight:800;letter-spacing:-.01em}
+.brand-mark{width:26px;height:26px;flex:none}
+.wizard-step-count{padding:3px 10px;border-radius:99px;background:#eef3f8;font-size:12px;font-weight:600;color:#5b6e81}
+.wizard-progress{height:3px;background:#e9eff5}
+.step-heading{font-size:18px;font-weight:700;letter-spacing:-.01em}
+.hint{margin:10px 0 0;color:#7a8997;font-size:12px;line-height:1.55}
+.select{appearance:none;-webkit-appearance:none;padding-left:32px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%2364778a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E") no-repeat left 11px center}
+.select:disabled{background-color:#f4f6f8}
+.btn{border:1px solid #d9e1e9;background:#fff;color:#2f4457;transition:background .15s,border-color .15s}
+.btn:hover:not(:disabled){background:#f4f8fc;border-color:#b9cde0}
+.btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 1px 2px rgba(31,102,193,.35)}
+.btn.primary:hover:not(:disabled){background:#1a58a8;border-color:#1a58a8}
+.btn:disabled{background:#eef2f6;border-color:#e3e9ef;color:#9aa8b5;box-shadow:none;opacity:1;cursor:not-allowed}
+.wizard-progress span{background:var(--blue)}
+:focus-visible{outline:2px solid #2f80e0;outline-offset:2px}
+.search-box input:focus-visible,.select:focus-visible,.input:focus-visible{outline:0}
+.remote-list-tools{gap:8px;padding:0 10px 8px}
+.remote-filter{flex:1;min-height:34px!important;font-size:13px!important}
+.remote-select-all{white-space:nowrap}
+.toast{font-size:13px;padding:11px 16px;border-radius:11px;background:#1b3045}
+.ol-zoom button{width:36px!important;height:36px!important;font-size:19px!important;box-shadow:0 2px 8px rgba(20,38,58,.15)}
+.crs-dialog{border:0;border-radius:16px;padding:22px;width:min(420px,calc(100vw - 32px));box-shadow:var(--shadow);color:var(--ink);font-family:inherit;direction:rtl}
+.crs-dialog::backdrop{background:rgba(18,32,46,.45)}
+.crs-dialog h2{margin:0 0 6px;font-size:18px}
+.crs-dialog p{margin:0 0 14px;color:#6b7c8b;font-size:13px;line-height:1.55}
+.crs-actions{display:flex;gap:8px;margin-top:16px}.crs-actions .btn{flex:1}
+@media(max-width:760px){
+.topbar{width:calc(100vw - 72px)}
+.sidebar{left:0;right:0;top:auto;bottom:0;width:auto;max-height:56vh;max-height:56dvh;border-radius:18px 18px 0 0;border-bottom:0;padding-bottom:env(safe-area-inset-bottom)}
+.ol-attribution{bottom:calc(var(--sheet-h,0px) + 6px)!important}
+.toast{top:72px;bottom:auto;transform:translate(-50%,-14px)}.toast.show{transform:translate(-50%,0)}
+}
+}
 
-<kbd>
-<img src="https://github.com/user-attachments/assets/9ca87e00-ee69-4ce3-b5cd-5d6ae9e85783" alt="TerraCheck workspace" />
-</kbd>
+.ol-scale-bar{left:auto!important;right:18px;bottom:38px;direction:ltr;padding:27px 22px 25px;background:rgba(255,255,255,.93);border:1px solid rgba(22,39,58,.08);border-radius:12px;box-shadow:0 6px 20px rgba(20,38,58,.13);backdrop-filter:blur(8px);font-family:Heebo,"Segoe UI",Arial,sans-serif}
+.ol-scale-bar-inner{position:relative;margin:0}
+.ol-scale-singlebar{height:6px;border:1px solid #1b3045;border-radius:1px}
+.ol-scale-singlebar-even{background:#fff}.ol-scale-singlebar-odd{background:#1b3045}
+.ol-scale-step-marker{display:none}
+.ol-scale-step-text{bottom:-19px;font-size:10.5px;font-weight:600;color:#3d5266;text-shadow:none}
+.ol-scale-text{bottom:auto;top:-20px;left:0;font-size:11px;font-weight:700;color:#1b3045;text-shadow:none;letter-spacing:.02em}
+@media screen and (max-width:760px){.ol-scale-bar{right:10px;bottom:calc(var(--sheet-h,0px) + 34px)}}
+.print-sheet{width:100%;margin:0 auto 12px;padding:8px;background:#fff;border:1px solid #d5dde5;border-radius:6px;box-shadow:0 6px 18px rgba(20,38,58,.12)}
+.print-sheet.portrait{width:62%}
+.print-sheet-title{margin-bottom:6px;padding-bottom:5px;border-bottom:1px solid #e3e9ef;text-align:center;font-size:12px;font-weight:700;color:#1b3045;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.print-sheet svg{display:block;width:100%;height:auto;background:#eef2f5;border:1px solid #cbd5dd;border-radius:3px}
+.print-preview-legend{justify-content:center}
+.legend-entry small{color:#7a8997;font-weight:500}
+.wizard-step[data-step="4"] .step-heading,.print-title-label{text-align:center}
+.print-title-input{text-align:center}
+@media print{
+.print-header{display:grid!important;grid-template-columns:1fr auto 1fr}
+.print-header h1{grid-column:2;text-align:center;white-space:nowrap;max-width:200mm;overflow:hidden;text-overflow:ellipsis}
+.print-header span{grid-column:3;justify-self:end}
+.print-legend{justify-content:center!important;align-content:center;text-align:center;row-gap:1.5mm}
+.print-legend>strong{flex-basis:100%;margin:0;text-align:center;font-size:9.5pt}
+.print-legend .legend-entry{font-size:var(--legend-fs,8.5pt)}
+.print-legend .legend-entry small{color:#6a7b8b}
+.ol-scale-bar{display:block!important;left:5mm!important;right:auto!important;bottom:5mm!important;top:auto!important;z-index:1000!important;box-shadow:none!important;backdrop-filter:none!important;background:rgba(255,255,255,.95)!important;border:.2mm solid #cbd5dd!important;border-radius:1.2mm!important;padding:25px 20px 23px!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ol-scale-bar .ol-scale-step-text{font-size:8pt!important;color:#3d5266!important}
+.ol-scale-bar .ol-scale-text{font-size:8.5pt!important;color:#1b3045!important}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* registry layer tree: provider → service → group → layer */
+.remote-layer-list{max-height:min(46vh,360px);padding:2px 6px 8px}
+.reg-section{position:sticky;top:0;z-index:1;padding:8px 4px 4px;background:#fff;color:#8494a3;font-size:11px;font-weight:700;letter-spacing:.02em}
+.reg-row{display:flex;align-items:center;gap:6px;min-height:34px;padding:2px 4px 2px 2px;padding-inline-start:calc(var(--depth,0)*14px + 2px);border-bottom:1px solid #f2f4f6;font-size:12px;color:#40566b}
+.reg-row:hover{background:#f6f9fc}
+.reg-provider>.reg-row{min-height:38px;font-size:13px;font-weight:700;color:var(--ink);background:#fbfcfd}
+.reg-service>.reg-row{font-weight:600}
+.reg-twisty,.reg-twisty-spacer{flex:none;width:22px;height:22px}
+.reg-twisty{display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:#7b8b9a;padding:0}
+.reg-twisty:hover{background:#eaf1f8;color:var(--blue)}
+.reg-twisty:before{content:'';width:7px;height:7px;border-left:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);transition:transform .15s}
+.reg-twisty[aria-expanded=true]:before{transform:rotate(-45deg)}
+.reg-label{display:flex;align-items:center;gap:7px;min-width:0;flex:1;cursor:pointer}
+.reg-label input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--blue)}
+.reg-label input:disabled{cursor:not-allowed;opacity:.45}
+.reg-label input:disabled+.reg-name{color:#97a4b1}
+.reg-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.reg-count{flex:none;min-width:34px;text-align:center;padding:1px 6px;border-radius:8px;background:#eff4f8;color:#6d7e8d;font-size:10px;font-weight:600;direction:ltr}
+.reg-tag,.reg-badge{flex:none;padding:1px 6px;border-radius:6px;font-size:10px;font-weight:600;white-space:nowrap}
+.reg-tag{background:#f1f4f7;color:#6d7e8d}
+.reg-badge{background:#fff4e5;color:#9a6a20}
+.reg-badge.unavailable,.reg-badge.cors_blocked{background:#fff0f0;color:#b5434a}
+.reg-badge.muted{background:#f1f4f7;color:#7d8c99;font-weight:500}
+.reg-row input[type=color]{flex:none;width:26px;height:24px;padding:1px;border:1px solid #e1e7ed;border-radius:5px;background:#fff}
+/* input layer: always the first and most prominent item of the intersection results */
+.input-result{margin-top:12px}
+.input-result-card{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1.5px solid var(--input-color,#2474d2);border-radius:11px;background:linear-gradient(0deg,rgba(255,255,255,.93),rgba(255,255,255,.93)),var(--input-color,#2474d2);color:var(--ink);text-align:right;box-shadow:0 2px 8px rgba(20,38,58,.08)}
+.input-result-card:hover{box-shadow:0 3px 12px rgba(20,38,58,.14)}
+.input-result-card i{flex:none;width:16px;height:16px;border-radius:4px;background:var(--input-color,#2474d2);box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
+.input-result-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.input-result-text strong{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.input-result-text small{font-size:11px;color:#6d7e8d}
+.input-result-zoom{flex:none;color:var(--blue);font-size:12px;font-weight:700}
+.result-provider{margin-top:8px;border:1px solid #e8eef3;border-radius:9px;overflow:hidden;background:#fff}
+.result-provider-head{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;background:#f5f8fa;font-size:12px;font-weight:700;color:#31475b}
+.result-provider-head small,.result-layer-head small{color:#7d8c99;font-weight:600}
+.result-layer-head{display:flex;align-items:center;gap:7px;padding:7px 10px 3px;font-size:12px;font-weight:600;color:#41576b}
+.result-layer-head i{flex:none;width:11px;height:11px;border-radius:3px;background:var(--legend-color)}
+.result-layer-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.result-provider .intersection-row{width:calc(100% - 16px);margin:3px 8px}
+.result-provider .intersection-row:last-child{margin-bottom:8px}
+.result-more{padding:2px 12px 8px;color:#7d8c99;font-size:11px}
+@media(max-width:760px){.remote-layer-list{max-height:40vh}.reg-row{min-height:40px}.reg-tag{display:none}}
+</style>
+  <style id="dynamicPrintPage">@page{size:A4 landscape;margin:0}</style>
+</head>
+<body>
+  <div id="map" aria-label="מפה אינטראקטיבית">
+    <div class="print-north-arrow" id="printNorthArrow" aria-hidden="true">
+      <span>צפון</span>
+      <svg viewBox="0 0 28 42" focusable="false"><path d="M14 1 25 37 14 29 3 37Z" fill="#21384d"/><path d="M14 1 14 29 3 37Z" fill="#fff" opacity=".9"/></svg>
+    </div>
+  </div>
+  <header class="topbar" aria-label="חיפוש במפה">
+    <div class="search-wrap">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+        <input id="mapSearch" type="search" placeholder="חיפוש מקום או כתובת…" autocomplete="off" aria-label="חיפוש מקום או כתובת">
+      </div>
+      <div class="search-results" id="searchResults" role="listbox"></div>
+    </div>
+    <span id="appStatus" class="sr-only" aria-live="polite">המפה מוכנה</span>
+  </header>
 
+  <aside class="sidebar" id="sidebar" aria-label="תהליך עבודה">
+    <div class="sidebar-head">
+      <h1 class="sidebar-title"><svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#1b3045"/><path d="M5.5 8.2 12 4.5l6.5 3.7v7.6L12 19.5l-6.5-3.7z" stroke="#7fb4f0" fill="none" stroke-width="1.5" stroke-linejoin="round"/><path d="m9 12 2.2 2.2L15.2 10" stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>TerraCheck</h1>
+      <span class="wizard-step-count" id="wizardStepCount" aria-live="polite">שלב 1 מתוך 4</span>
+    </div>
+    <div class="wizard-progress" aria-hidden="true"><span id="wizardProgressFill"></span></div>
+    <div class="sidebar-body">
+      <section class="wizard-step active" data-step="1" aria-labelledby="inputHeading">
+        <h2 class="step-heading" id="inputHeading">קלט</h2>
+        <select class="select" id="inputMode" aria-label="בחירת מקור נתונים">
+          <option value="">שרטוט או העלאת קובץ</option>
+          <option value="draw">שרטוט</option>
+          <option value="upload">העלאת קובץ</option>
+        </select>
+        <div class="drawing-controls" id="drawingControls">
+          <div class="draw-row">
+            <div><label for="drawType">סוג גאומטריה</label><select class="select" id="drawType"><option value="Polygon" selected>פוליגון</option><option value="LineString">קו</option><option value="Point">נקודה</option><option value="Rectangle">מלבן</option><option value="Circle">מעגל</option></select></div>
+            <button class="btn primary" id="toggleDrawing" type="button">התחלת שרטוט</button>
+            <button class="btn" id="exportDrawing" type="button" disabled>ייצוא</button>
+          </div>
+        </div>
+        <p class="hint">קבצים נתמכים: Shapefile (ZIP עם PRJ), DXF ו-GeoJSON. אפשר גם לגרור קובץ אל המפה.</p><div class="active-input" id="activeInput"><span id="activeInputName">לא נבחר קלט</span><input type="color" id="activeInputColor" value="#2474d2" disabled aria-label="צבע שכבת הקלט"></div>
+      </section>
 
-## Tech stack
+      <section class="wizard-step" data-step="2" aria-labelledby="validateHeading">
+        <h2 class="step-heading" id="validateHeading">בדיקת גאומטריה</h2>
+        <button class="btn primary full" id="runQc" type="button" disabled>בדיקת תקינות</button>
+        <section class="results-panel" id="resultsPanel" aria-label="דוח בדיקת גאומטריה">
+          <div class="results-head">
+            <div class="results-title-wrap"><div class="results-title" id="resultsTitle">תוצאות</div><div class="results-subtitle" id="resultsSubtitle"></div></div>
+            <div class="results-summary" id="resultsSummary" aria-live="polite">0 תוצאות</div>
+            <button class="results-close" id="closeResults" type="button" title="סגירה" aria-label="סגירה">×</button>
+          </div>
+          <div class="results-body" id="resultsBody"><div class="no-results">אין תוצאות</div></div>
+        </section>
+      </section>
 
-- **[HTML, CSS & JavaScript](https://developer.mozilla.org/en-US/docs/Web)** — browser app; no application backend.
-- **[OpenLayers 10.6.1](https://openlayers.org/)** — interactive map, layers, drawing and feature inspection.
-- **[ol-mapbox-style 12.5.0](https://github.com/openlayers/ol-mapbox-style)** — OpenFreeMap style rendering.
-- **[Turf.js 7.4.0](https://turfjs.org/)** — geometry QA and spatial-predicate fallback.
-- **[GEOS WASM 3.1.1](https://github.com/chrispahm/geos-wasm)** — prepared geometries and precise intersections.
-- **[Proj4js 2.12.1](https://proj4js.org/)** — coordinate transformation, including ITM (EPSG:2039).
-- **[shpjs 6.1.0](https://github.com/calvinmetcalf/shapefile-js) · [JSZip 3.10.1](https://stuk.github.io/jszip/)** — Shapefile ZIP import.
-- **[dxf-parser 1.1.2](https://github.com/gdsestimating/dxf-parser)** — DXF parsing.
-- **[GeoJSON](https://geojson.org/)** — vector data input format.
-- **[OpenFreeMap](https://openfreemap.org/) · [Nominatim](https://nominatim.org/)** — basemap and place search.
-- **[GOVMAP WFS](https://www.govmap.gov.il/api/data/mapi/wfs) · [XPLAN ArcGIS REST](https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer)** — public planning layers.
+      <section class="wizard-step" data-step="3" aria-labelledby="intersectsHeading">
+        <h2 class="step-heading" id="intersectsHeading">איתור חיתוכים</h2>
+        <details class="remote-picker" id="remotePicker">
+          <summary>שכבות לבדיקה <span id="selectedRemoteCount">0</span></summary>
+          <div class="remote-list-tools"><input class="input remote-filter" id="remoteFilter" type="search" placeholder="סינון שכבות…" aria-label="סינון רשימת השכבות" autocomplete="off"><button class="remote-select-all" id="toggleAllRemote" type="button" disabled>בחר הכול</button></div>
+          <div class="remote-layer-list" id="remoteLayerChecks"><div class="no-results">טוען שכבות…</div></div>
+        </details>
+        <div class="intersect-actions">
+          <button class="btn primary" id="applyIntersects" type="button" disabled>הצג חיתוכים</button>
+          <button class="btn" id="clearSelection" type="button" disabled>נקה בחירה</button>
+        </div>
+        <div class="input-result" id="inputResultCard" hidden></div>
+        <div class="intersection-report" id="intersectionReport"></div>
+      </section>
 
-## Workflow
+      <section class="wizard-step" data-step="4" aria-labelledby="printHeading">
+        <h2 class="step-heading" id="printHeading">הדפסת מפת חיתוכים</h2>
+        <label class="print-title-label" for="printTitle">כותרת המפה</label>
+        <input class="input print-title-input" id="printTitle" type="text" value="מפת חיתוכים" maxlength="90">
+        <div class="print-sheet" id="printSheet"><div class="print-sheet-title" id="printSheetTitle"></div><svg id="printSheetMap" viewBox="0 0 277 141" role="img" aria-label="תצוגה מקדימה של המפה להדפסה"></svg></div>
+        <div class="print-preview-legend" id="printLegendPreview"></div>
+        <button class="btn primary full print-button" id="printMap" type="button">הדפסה / שמירה כ־PDF</button>
+      </section>
 
-```mermaid
----
-config:
-  htmlLabels: false
-  markdownAutoWrap: true
-  flowchart:
-    wrappingWidth: 320
-    minNodeWidth: 180
-    nodeSpacing: 22
-    rankSpacing: 30
----
-flowchart TD
-    APP["`**HTML · CSS · JavaScript**
-    User interface`"]
+      <div class="wizard-nav">
+        <button class="btn" id="wizardBack" type="button" disabled>חזרה</button>
+        <button class="btn primary" id="wizardNext" type="button" disabled>המשך</button>
+      </div>
+    </div>
+  </aside>
 
-    SHP["`**shpjs · JSZip**
-    Shapefile ZIP import`"]
-    DXF["`**dxf-parser**
-    DXF import`"]
-    GEOJSON["`**GeoJSON**
-    Vector input`"]
-    CRS["`**Proj4js**
-    CRS · reproject`"]
-    MAP["`**OpenLayers**
-    Map · draw · inspect`"]
+  <dialog class="crs-dialog" id="crsDialog" aria-labelledby="crsTitle"><form method="dialog"><h2 id="crsTitle">מערכת הצירים של קובץ DXF</h2><p>קובצי DXF אינם נושאים מידע על מערכת צירים. בחרו את המערכת שבה נוצר השרטוט.</p><select class="select" id="crsSelect" aria-label="מערכת צירים"><option value="EPSG:2039">רשת ישראל החדשה ITM (EPSG:2039)</option><option value="EPSG:4326">WGS 84 (EPSG:4326)</option><option value="EPSG:3857">Web Mercator (EPSG:3857)</option></select><div class="crs-actions"><button class="btn" value="cancel" type="submit">ביטול</button><button class="btn primary" value="ok" type="submit">ייבוא</button></div></form></dialog>
+  <input id="fileInput" class="sr-only" type="file" accept=".zip,.dxf,.dwg,.geojson,.json">
+  <div class="feature-popup" id="featurePopup" aria-live="polite"><div class="popup-head"><strong id="popupTitle"></strong><button id="popupClose" type="button" aria-label="סגירה">×</button></div><div id="popupBody"></div></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <header class="print-header" id="printHeader"><h1 id="printTitleDisplay">מפת חיתוכים</h1><span id="printDate"></span></header>
+  <footer class="print-legend" id="printLegend" aria-label="מקרא המפה"></footer>
 
-    QA["`**Turf.js**
-    Geometry QA · fallback`"]
-    GOV["`**GOVMAP WFS**
-    Discover · query layers`"]
-    XPLAN["`**XPLAN ArcGIS REST**
-    Discover · query layers`"]
-    GEOS["`**GEOS WASM**
-    Prepare · exact intersections`"]
-    REPORT["`**HTML · CSS · JavaScript**
-    Results · reports · print PDF`"]
+  <script type="module">
+    
+    
+    
 
-    BASE["`**OpenFreeMap**
-    Basemap tiles`"]
-    STYLE["`**ol-mapbox-style**
-    Render map style`"]
-    SEARCH["`**Nominatim**
-    Place search`"]
+    const $ = id => document.getElementById(id);
+    const LIBS={shp:'https://cdn.jsdelivr.net/npm/shpjs@6.1.0/+esm',jszip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm',dxf:'https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/+esm',yaml:'https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/+esm'},libCache={};
+    const loadLib=key=>libCache[key]??=import(LIBS[key]).catch(error=>{delete libCache[key];throw error;});
+    setTimeout(()=>Object.keys(LIBS).forEach(key=>loadLib(key).catch(()=>{})),3000);
+    const PALETTE = ['#2474d2','#11a18f','#9364cc','#d08a2e','#d45f75','#4b9cbe','#7c9b43','#6b8299'];
+    // EPSG:2039 with the EPSG default Israel 1993 -> WGS 84 seven-parameter transform (operation 9676).
+    const CRS_2039 = '+proj=tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 +k=1.0000067 +x_0=219529.584 +y_0=626907.39 +ellps=GRS80 +towgs84=23.772,17.49,17.859,-0.3132,-1.85274,1.67299,-5.4262 +units=m +no_defs +type=crs';
+    proj4.defs('EPSG:2039', CRS_2039);
+    proj4.defs('EPSG:4326', '+proj=longlat +datum=WGS84 +no_defs +type=crs');
+    proj4.defs('EPSG:3857', '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs');
+    ol.proj.proj4.register(proj4);
 
-    APP --> SHP --> CRS
-    APP --> DXF --> CRS
-    APP --> GEOJSON --> CRS
-    APP --> MAP
-    CRS --> MAP
+    const geojsonFormat = new ol.format.GeoJSON();
+    const esriJsonFormat = new ol.format.EsriJSON();
+    const layers = new Map();
+    // layer-registry.yaml is the single source of truth for remote services and layers (see loadRegistry()).
+    const REGISTRY_URL = 'layer-registry.yaml';
+    const registry = { status: 'loading', error: '', providers: [], defs: new Map(), order: [] };
+    const selectedKeys = new Set();          // registry layer keys chosen for analysis (independent of what is rendered)
+    const expandedNodes = new Set();         // provider / service / group node ids that are open in the picker
+    const MAX_REMOTE_FEATURES = 12000;
+    let layerSerial = 0;
+    let lastLocalLayerId = null;
+    let activeResults = [];
+    let toastTimer = 0;
+    let searchController = null;
+    let searchRequestId = 0;
+    const drawingSource = new ol.source.Vector({wrapX:false});
+    let drawingLayerItem = null;
+    let drawInteraction = null;
+    let drawFeatureSerial = 0;
+    const remoteColors = new Map();
+    const intersectionLayerIds = new Set();
+    let intersectionRecords = [];
+    let selectedIntersectionFeature = null;
+    let currentWizardStep = 1;
+    let qcCompletedInputId = null;
+    let intersectionCompletedInputId = null;
 
-    MAP --> QA --> REPORT
-    MAP --> GEOS
-    GOV --> GEOS
-    XPLAN --> GEOS
-    GEOS --> REPORT
-    GEOS -. fallback .-> QA
+    const baseGroup = new ol.layer.Group();
+    const map = new ol.Map({
+      target: 'map', layers: [baseGroup],
+      view: new ol.View({ center: ol.proj.fromLonLat([34.95,31.8]), zoom: 8, minZoom: 2, maxZoom: 21 }),
+      controls: [new ol.control.Zoom({className:'ol-zoom'}),new ol.control.Attribution({collapsible:true}),new ol.control.ScaleLine({units:'metric',bar:true,text:true,minWidth:90})]
+    });
 
-    BASE --> STYLE --> MAP
-    SEARCH --> MAP
-```
+    const popupOverlay = new ol.Overlay({element:$('featurePopup'),autoPan:true,autoPanAnimation:{duration:220},positioning:'bottom-center',offset:[0,-12]});
+    map.addOverlay(popupOverlay);
 
+    if (window.olms && typeof olms.apply === 'function') {
+      olms.apply(baseGroup,'https://tiles.openfreemap.org/styles/bright').then(() => {
+        $('appStatus').textContent = 'מפת רקע נטענה';
+      }).catch(error => {
+        console.error('Basemap style error:',error);
+        $('appStatus').textContent = 'מפת הרקע אינה זמינה';
+        toast('לא ניתן לטעון את מפת הרקע. בדקו את החיבור לאינטרנט.');
+      });
+    } else {
+      toast('רכיב מפת הרקע לא נטען. בדקו את חיבור האינטרנט.');
+    }
 
-*Supported input: Shapefile (ZIP with PRJ), DXF and GeoJSON; features can also be drawn directly on the map.*
+    const highlightSource = new ol.source.Vector({wrapX:false});
+    const highlightLayer = new ol.layer.Vector({
+      source:highlightSource,zIndex:10000,
+      style:new ol.style.Style({
+        image:new ol.style.Circle({radius:8,fill:new ol.style.Fill({color:'rgba(255,255,255,.95)'}),stroke:new ol.style.Stroke({color:'#ed7b35',width:3})}),
+        fill:new ol.style.Fill({color:'rgba(242,139,53,.18)'}),
+        stroke:new ol.style.Stroke({color:'#ed7b35',width:2,lineDash:[6,4]})
+      })
+    });
+    map.addLayer(highlightLayer);
+
+    function toast(message,duration=3500){
+      const el=$('toast');el.textContent=String(message);el.classList.add('show');
+      clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),duration);
+    }
+    function setBusy(button,busy,label='בעבודה…'){
+      if(!button)return;
+      if(busy){if(!button.dataset.oldHtml)button.dataset.oldHtml=button.innerHTML;button.disabled=true;button.innerHTML=`<span class="spinner" aria-hidden="true"></span>${label}`;}
+      else{button.disabled=false;if(button.dataset.oldHtml){button.innerHTML=button.dataset.oldHtml;delete button.dataset.oldHtml;}}
+    }
+    function esc(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+    function safeName(value){return String(value||'ללא שם').replace(/[\\/:*?"<>|]+/g,'_').slice(0,100);}
+    function yieldToBrowser(){return typeof scheduler!=='undefined'&&typeof scheduler.yield==='function'?scheduler.yield():new Promise(resolve=>setTimeout(resolve,0));}
+    async function mapConcurrent(items,concurrency,worker){
+      const results=new Array(items.length),errors=new Array(items.length);
+      let cursor=0;
+      const workerCount=Math.min(items.length,Math.max(1,Math.floor(concurrency)||1));
+      await Promise.all(Array.from({length:workerCount},async()=>{
+        while(true){
+          const index=cursor++;
+          if(index>=items.length)return;
+          try{results[index]=await worker(items[index],index);}
+          catch(error){errors[index]=error;}
+        }
+      }));
+      const failure=errors.find(Boolean);
+      if(failure)throw failure;
+      return results;
+    }
+    async function settledConcurrent(items,concurrency,worker){
+      const out=new Array(items.length);let cursor=0;
+      await Promise.all(Array.from({length:Math.min(items.length,concurrency)},async()=>{
+        while(cursor<items.length){const i=cursor++;try{out[i]={status:'fulfilled',value:await worker(items[i],i)};}catch(reason){out[i]={status:'rejected',reason};}}
+      }));
+      return out;
+    }
+    function asFeatureCollection(input){
+      if(!input)return {type:'FeatureCollection',features:[]};
+      if(input.type==='FeatureCollection'&&Array.isArray(input.features))return input;
+      if(input.type==='Feature')return {type:'FeatureCollection',features:[input]};
+      if(input.type&&('coordinates'in input||input.type==='GeometryCollection'))return {type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:input}]};
+      return {type:'FeatureCollection',features:[]};
+    }
+    function featureLabel(feature,fallback='—'){
+      const p=feature?.properties||{};
+      const candidates=[p.name,p.NAME,p.pl_number,p.PL_NUMBER,p.plan_number,p.PLAN_NUMBER,p.pl_name,p.PL_NAME,p.plan_name,p.PLAN_NAME,p.gush_num,p.GUSH_NUM,p.parcel_num,p.PARCEL_NUM,p.id,p.ID,p.fid,p.FID,p.OBJECTID,p.objectid,p._qaId,feature?.id];
+      return String(candidates.find(v=>v!==undefined&&v!==null&&String(v).trim()!=='')??fallback);
+    }
+    function layerStyle(color){
+      return new ol.style.Style({fill:new ol.style.Fill({color:`${color}2e`}),stroke:new ol.style.Stroke({color,width:2}),image:new ol.style.Circle({radius:5.5,fill:new ol.style.Fill({color}),stroke:new ol.style.Stroke({color:'#fff',width:1.5})})});
+    }
+    function parseCrsName(value){
+      const text=String(value||'').trim().toUpperCase();
+      if(!text)return 'EPSG:4326';                       // GeoJSON without a crs member: WGS84 per RFC 7946
+      if(text.includes('CRS84'))return 'EPSG:4326';
+      const match=text.match(/EPSG:+[\d.]+(?::\d+)?:+(\d{4,6})$/)           // urn:x-ogc:def:crs:EPSG:6.18:3:4326
+        ||text.match(/EPSG\/[\d.]+\/(\d{4,6})$/)                           // http://www.opengis.net/def/crs/EPSG/0/2039
+        ||text.match(/(?:EPSG(?::|::|\/|%3A)+)(\d{4,6})\b/)||text.match(/^EPSG[^0-9]*(\d{4,6})$/);
+      if(match)return `EPSG:${match[1]}`;
+      throw new Error(`מערכת הצירים המוצהרת אינה נתמכת: ${value}`);
+    }
+    function geoJSONDeclaredCrs(data){
+      const name=data?.crs?.properties?.name||data?.crs?.name||data?.crs?.properties?.href||'';
+      return name?parseCrsName(name):'EPSG:4326';
+    }
+    function transformFeatureCollection(input,sourceCrs='EPSG:4326'){
+      const fc=asFeatureCollection(input);
+      if(!fc.features.length)throw new Error('לא נמצאו ישויות בקובץ.');
+      if(sourceCrs==='EPSG:4326')return {type:'FeatureCollection',features:fc.features.filter(f=>f&&f.type==='Feature').map(f=>({...f,properties:{...(f.properties||{})}}))};
+      if(!ol.proj.get(sourceCrs))throw new Error(`מערכת הצירים ${sourceCrs} אינה רשומה. נתמכות EPSG:4326, EPSG:3857 ו-EPSG:2039.`);
+      const features=[];
+      for(const feature of fc.features){
+        if(!feature||feature.type!=='Feature')continue;
+        if(!feature.geometry){features.push({...feature,properties:{...(feature.properties||{})}});continue;}
+        try{
+          const parsed=geojsonFormat.readFeature(feature,{dataProjection:sourceCrs,featureProjection:'EPSG:4326'});
+          const output=geojsonFormat.writeFeatureObject(parsed,{dataProjection:'EPSG:4326',featureProjection:'EPSG:4326'});
+          output.properties={...(feature.properties||{})};if(feature.id!==undefined)output.id=feature.id;features.push(output);
+        }catch(error){throw new Error(`נכשלה המרת CRS של ישות ${featureLabel(feature)}: ${error.message||error}`);}
+      }
+      return {type:'FeatureCollection',features};
+    }
+    function buildMapFeatures(fc){
+      const out=[];
+      for(const feature of fc.features){
+        if(!feature?.geometry)continue;
+        try{
+          const parsed=geojsonFormat.readFeature(feature,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});
+          if(!parsed.getGeometry())continue;
+          parsed.setId(String(feature.properties?._qaId||feature.id||''));out.push(parsed);
+        }catch(error){console.warn('ישות לא הוצגה במפה:',featureLabel(feature),error);}
+      }
+      return out;
+    }
+    function viewFitPadding(top=75,bottom=75){
+      const size=map.getSize()||[window.innerWidth,window.innerHeight];
+      const sidebar=$('sidebar');
+      const panelVisible=sidebar&&!sidebar.classList.contains('collapsed');
+      const left=panelVisible?Math.min(sidebar.offsetWidth+28,size[0]*.62):24;
+      if(window.matchMedia('(max-width:760px)').matches&&sidebar)return [Math.max(top,70),24,Math.min(sidebar.offsetHeight+24,size[1]*.65),24];
+      return [top,24,bottom,left];
+    }
+    function isCheckableLayer(item){return ['SHAPEFILE','DXF','GEOJSON','DRAWING'].includes(item.kind);}
+    function addGeoJSONLayer(input,name,kind='GEOJSON',metadata={}){
+      const fc=asFeatureCollection(input);
+      const validFeatures=fc.features.filter(f=>f&&f.type==='Feature');
+      if(!validFeatures.length)throw new Error('לא נמצאו ישויות GeoJSON תקינות במבנה הקובץ.');
+      const id=`layer-${++layerSerial}`;
+      const normalized={type:'FeatureCollection',features:validFeatures.map((feature,index)=>({
+        type:'Feature',id:`${id}-feature-${index+1}`,
+        properties:{...(feature.properties||{}),_qaId:`${id}-feature-${index+1}`},
+        geometry:feature.geometry??null
+      }))};
+      const color=PALETTE[(layers.size)%PALETTE.length];
+      const source=new ol.source.Vector({features:buildMapFeatures(normalized),wrapX:false});
+      const light=source.getFeatures().length<4000;const vectorLayer=new ol.layer.Vector({source,style:layerStyle(color),visible:true,updateWhileAnimating:light,updateWhileInteracting:light});
+      vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(20+layers.size);map.addLayer(vectorLayer);
+      const item={id,name:safeName(name),kind,color,geojson:normalized,source,layer:vectorLayer,...metadata};
+      layers.set(id,item);
+      if(['SHAPEFILE','DXF','GEOJSON','DRAWING'].includes(kind))lastLocalLayerId=id;
+      refreshLayerUI(isCheckableLayer({kind})?id:null);
+      if(kind!=='REFERENCE'&&source.getFeatures().length)fitLayer(item);
+      return item;
+    }
+    function replaceLayerData(item,input,metadata={}){
+      const fc=asFeatureCollection(input);
+      const normalized={type:'FeatureCollection',features:fc.features.filter(f=>f&&f.type==='Feature').map((feature,index)=>({
+        type:'Feature',id:`${item.id}-feature-${index+1}`,properties:{...(feature.properties||{}),_qaId:`${item.id}-feature-${index+1}`},geometry:feature.geometry??null
+      }))};
+      item.source.clear(true);item.source.addFeatures(buildMapFeatures(normalized));item.geojson=normalized;Object.assign(item,metadata);refreshLayerUI();return item;
+    }
+    function removeLayer(id,quiet=false){
+      const item=layers.get(id);if(!item)return;
+      if(item.kind==='DRAWING'){
+        if(drawInteraction)map.removeInteraction(drawInteraction);drawInteraction=null;
+        $('toggleDrawing').textContent='התחלת שרטוט';$('toggleDrawing').classList.remove('primary');$('drawType').disabled=false;
+        drawingSource.clear(true);drawingLayerItem=null;
+      }
+      map.removeLayer(item.layer);layers.delete(id);highlightSource.clear();
+      if(lastLocalLayerId===id){const remaining=[...layers.values()].filter(isCheckableLayer);lastLocalLayerId=remaining.at(-1)?.id||null;}
+      refreshLayerUI();if(!quiet)toast(`השכבה ״${item.name}״ הוסרה.`);
+    }
+    function fitLayer(item){
+      if(!item?.source?.getFeatures().length)return;
+      const extent=item.source.getExtent();if(extent&&extent.every(Number.isFinite)&&!ol.extent.isEmpty(extent))map.getView().fit(extent,{padding:viewFitPadding(),duration:450,maxZoom:17});
+    }
+    function zoomToAll(){
+      const extent=ol.extent.createEmpty();
+      for(const item of layers.values())if(item.layer.getVisible()&&item.source.getFeatures().length)ol.extent.extend(extent,item.source.getExtent());
+      if(!ol.extent.isEmpty(extent)&&extent.every(Number.isFinite))map.getView().fit(extent,{padding:viewFitPadding(70,70),duration:500,maxZoom:16});else toast('אין שכבות גלויות.');
+    }
+    function refreshLayerUI(preferredInputId=null){
+      const candidates=[...layers.values()].filter(isCheckableLayer);
+      const selected=preferredInputId&&candidates.some(item=>item.id===preferredInputId)
+        ?preferredInputId
+        :(candidates.some(item=>item.id===lastLocalLayerId)?lastLocalLayerId:(candidates.at(-1)?.id||''));
+      lastLocalLayerId=selected||null;
+      const active=selected?layers.get(selected):null;
+      const hasFeatures=!!active&&active.geojson.features.length>0;
+      const hasGeometry=!!active&&active.geojson.features.some(feature=>feature.geometry);
+      $('runQc').disabled=!hasFeatures;
+      if(hasGeometry)loadGeosRuntime().catch(()=>{});   // start downloading the WASM engine while the user picks layers
+      $('applyIntersects').disabled=!hasGeometry||selectedKeys.size===0;
+      $('activeInputName').textContent=active?`${active.name} · ${active.geojson.features.length.toLocaleString('he-IL')} ישויות`:'לא נבחר קלט';
+      $('activeInputColor').disabled=!active;
+      $('activeInputColor').value=active?.color||'#2474d2';
+      $('exportDrawing').disabled=!(active?.kind==='DRAWING'&&active.geojson.features.length>0);
+      updateRemoteSelectionState();
+      renderInputCard();
+      refreshWizardNav();
+      updatePrintLegend();
+    }
+    // ── Registry-driven layer picker: provider → service → (group layer) → layer. Selection lives in selectedKeys, so
+    //    group checkboxes act on every descendant even when a branch is collapsed and therefore not rendered. ──
+    const STATUS_LABEL={cors_blocked:'חסום CORS',auth_required:'דורש הרשאה',unavailable:'לא זמין',visualization_only:'תצוגה בלבד'};
+    const USAGE_LABEL={visualization:'תצוגה בלבד',download:'טבלה / הורדה'};
+    const RENDER_ROW_LIMIT=800;
+    let renderedNodes=new Map();
+    function defaultRemoteColor(def){
+      if(remoteColors.has(def.key))return remoteColors.get(def.key);
+      const index=[...selectedKeys].indexOf(def.key);
+      return PALETTE[((index<0?registry.order.indexOf(def.key):index)+1)%PALETTE.length];
+    }
+    function filterTree(node,q){
+      if(!q||node.text.includes(q))return node;
+      const children=node.children.map(child=>filterTree(child,q)).filter(Boolean);
+      return children.length?{...node,children,keys:children.flatMap(child=>child.keys),forceOpen:true}:null;
+    }
+    function currentTreeRoots(){
+      const q=($('remoteFilter')?.value||'').trim().toLowerCase();
+      return registry.providers.map(node=>filterTree(node,q)).filter(Boolean);
+    }
+    function nodeBadge(node){
+      if(node.kind==='provider')return '';
+      if(node.kind==='service'){
+        const s=node.service,label=STATUS_LABEL[s.status];
+        return `<span class="reg-tag" title="${esc([s.type,s.status_detail,s.url].filter(Boolean).join(' · '))}">${esc(s.type||'')}</span>${label?`<span class="reg-badge ${s.status}" title="${esc(s.status_detail||label)}">${label}</span>`:''}`;
+      }
+      if(node.kind==='layer'&&!node.key){
+        const s=node.service,label=s.status!=='operational'?(STATUS_LABEL[s.status]||'לא זמין'):(USAGE_LABEL[node.layer.usage]||'לא ניתן לשאילתה');
+        return `<span class="reg-badge muted" title="${esc(s.status_detail||label)}">${label}</span>`;
+      }
+      return '';
+    }
+    function renderTreeNode(node,depth,budget){
+      if(budget.rows--<=0)return '';
+      renderedNodes.set(node.nid,node);
+      const hasChildren=node.children.length>0,open=hasChildren&&(node.forceOpen||expandedNodes.has(node.nid));
+      const disabled=node.keys.length===0;
+      const twisty=hasChildren?`<button class="reg-twisty" type="button" data-toggle="${esc(node.nid)}" aria-expanded="${open}" aria-label="${open?'כיווץ':'הרחבה'}: ${esc(node.name)}"></button>`:'<span class="reg-twisty-spacer"></span>';
+      const count=node.kind==='layer'?'':`<span class="reg-count" data-count="${esc(node.nid)}"></span>`;
+      const color=node.kind==='layer'&&node.key?`<input type="color" data-remote-color="${esc(node.key)}" value="${esc(defaultRemoteColor(registry.defs.get(node.key)))}" aria-label="צבע ${esc(node.name)}">`:'';
+      const geometry=node.layer?.geometry?` · ${({point:'נקודות',line:'קווים',polygon:'פוליגונים'})[node.layer.geometry]||node.layer.geometry}`:'';
+      const title=node.kind==='layer'?`${node.name}${geometry}`:node.name;
+      let html=`<div class="reg-node reg-${node.kind}" style="--depth:${depth}"><div class="reg-row">${twisty}<label class="reg-label"><input type="checkbox" data-node="${esc(node.nid)}"${node.key?` data-remote-key="${esc(node.key)}"`:''}${disabled?' disabled':''}><span class="reg-name" title="${esc(title)}">${esc(node.name)}</span></label>${nodeBadge(node)}${count}${color}</div>`;
+      if(open){html+=`<div class="reg-children" role="group">${node.children.map(child=>renderTreeNode(child,depth+1,budget)).join('')}</div>`;}
+      return html+'</div>';
+    }
+    function refreshRemoteCheckboxes(){
+      const container=$('remoteLayerChecks');if(!container)return;
+      if(registry.status!=='ready'){
+        container.innerHTML=registry.status==='loading'?'<div class="no-results">טוען את רישום השכבות…</div>'
+          :`<div class="no-results">לא ניתן לטעון את רישום השכבות: ${esc(registry.error)}</div><button class="btn full" type="button" data-retry-catalog>נסו שוב</button>`;
+        updateRemoteSelectionState();return;
+      }
+      const scroll=container.scrollTop;renderedNodes=new Map();
+      const roots=currentTreeRoots(),budget={rows:RENDER_ROW_LIMIT};
+      let html='',section='';
+      for(const node of roots){
+        const level=node.level==='municipal'?'רשויות מקומיות':'שירותים ארציים';
+        if(level!==section){section=level;html+=`<div class="reg-section">${level}</div>`;}
+        html+=renderTreeNode(node,0,budget);
+      }
+      if(budget.rows<0)html+='<div class="no-results">הרשימה ארוכה מדי להצגה מלאה – צמצמו בעזרת הסינון.</div>';
+      container.innerHTML=html||'<div class="no-results">לא נמצאו שכבות התואמות לסינון.</div>';
+      container.scrollTop=scroll;
+      syncTreeChecks();
+    }
+    // Checked / indeterminate / counts are derived from selectedKeys and updated in place (no re-render on every click).
+    function syncTreeChecks(){
+      const container=$('remoteLayerChecks');if(!container)return;
+      for(const input of container.querySelectorAll('input[data-node]')){
+        const node=renderedNodes.get(input.dataset.node);if(!node)continue;
+        const chosen=node.keys.reduce((sum,key)=>sum+(selectedKeys.has(key)?1:0),0);
+        input.checked=node.keys.length>0&&chosen===node.keys.length;
+        input.indeterminate=chosen>0&&chosen<node.keys.length;
+        const counter=container.querySelector(`[data-count="${CSS.escape(node.nid)}"]`);
+        if(counter)counter.textContent=node.keys.length?`${chosen}/${node.keys.length}`:'—';
+      }
+      updateRemoteSelectionState();
+    }
+    function updateRemoteSelectionState(){
+      const active=layers.get(lastLocalLayerId);
+      const hasGeometry=!!active&&active.geojson.features.some(feature=>feature.geometry);
+      $('selectedRemoteCount').textContent=String(selectedKeys.size);
+      $('applyIntersects').disabled=!hasGeometry||selectedKeys.size===0;
+      const toggle=$('toggleAllRemote');
+      if(toggle){
+        const keys=registry.status==='ready'?currentTreeRoots().flatMap(node=>node.keys):[];
+        toggle.disabled=keys.length===0;
+        toggle.textContent=keys.length>0&&keys.every(key=>selectedKeys.has(key))?'נקה הכול':'בחר הכול';
+      }
+    }
+    function selectionChanged(){if(intersectionCompletedInputId)clearIntersectionResults(true);syncTreeChecks();}
+    const BULK_SELECT_LIMIT=250;
+    $('toggleAllRemote').addEventListener('click',()=>{
+      const keys=currentTreeRoots().flatMap(node=>node.keys);if(!keys.length)return;
+      if(keys.every(key=>selectedKeys.has(key))){keys.forEach(key=>selectedKeys.delete(key));}
+      else{
+        if(keys.length>BULK_SELECT_LIMIT){toast(`${keys.length.toLocaleString('he-IL')} שכבות – יותר מדי לבחירה בבת אחת. צמצמו בעזרת הסינון או בחרו ספק או שירות.`,5000);return;}
+        keys.forEach(key=>selectedKeys.add(key));
+      }
+      selectionChanged();
+    });
+    let filterTimer=0;
+    $('remoteFilter').addEventListener('input',()=>{clearTimeout(filterTimer);filterTimer=setTimeout(refreshRemoteCheckboxes,140);});
+    $('remoteLayerChecks').addEventListener('click',event=>{
+      if(event.target.closest('[data-retry-catalog]')){loadRegistry();return;}
+      const toggle=event.target.closest('[data-toggle]');if(!toggle)return;
+      const id=toggle.dataset.toggle;
+      if(expandedNodes.has(id))expandedNodes.delete(id);else expandedNodes.add(id);
+      refreshRemoteCheckboxes();
+    });
+    function renderInputCard(){
+      const card=$('inputResultCard');if(!card)return;
+      const input=layers.get(lastLocalLayerId);
+      if(!input||!isCheckableLayer(input)||!input.geojson.features.length){card.hidden=true;card.innerHTML='';return;}
+      const n=input.geojson.features.length;
+      card.hidden=false;
+      card.innerHTML=`<button class="input-result-card" type="button" data-zoom-input style="--input-color:${esc(input.color)}"><i aria-hidden="true"></i><span class="input-result-text"><small>שכבת הקלט</small><strong>${esc(input.name)}</strong><small>${esc(layerKindLabel(input.kind))} · ${esc(layerSymbolLabel(input))} · ${n.toLocaleString('he-IL')} ישויות</small></span><span class="input-result-zoom">מפה</span></button>`;
+    }
+    $('inputResultCard').addEventListener('click',event=>{if(!event.target.closest('[data-zoom-input]'))return;const input=layers.get(lastLocalLayerId);if(input)fitLayer(input);});
+
+    function layerKindLabel(kind){return ({SHAPEFILE:'Shapefile',DXF:'DXF',GEOJSON:'GeoJSON',DRAWING:'שרטוט',REFERENCE:'שירות ממשלתי',ANALYSIS:'תוצאת ניתוח'})[kind]||kind;}
+    function layerGeometryFamilies(geometry,set=new Set()){
+      if(!geometry)return set;
+      if(geometry.type==='GeometryCollection'){for(const child of geometry.geometries||[])layerGeometryFamilies(child,set);return set;}
+      if(/^MultiPoint$|^Point$/.test(geometry.type))set.add('point');
+      else if(/^MultiLineString$|^LineString$/.test(geometry.type))set.add('line');
+      else if(/^MultiPolygon$|^Polygon$/.test(geometry.type))set.add('polygon');
+      else set.add('mixed');
+      return set;
+    }
+    function layerSymbolType(item){const families=new Set();for(const feature of item.geojson.features)layerGeometryFamilies(feature.geometry,families);return families.size===1?[...families][0]:'mixed';}
+    function layerSymbolLabel(item){return ({point:'נקודה',line:'קו',polygon:'פוליגון',mixed:'גאומטריות מעורבות'})[layerSymbolType(item)];}
+    $('remoteLayerChecks').addEventListener('change',event=>{
+      if(event.target.matches('input[data-node]')){
+        const node=renderedNodes.get(event.target.dataset.node);if(!node)return;
+        if(event.target.checked)node.keys.forEach(key=>selectedKeys.add(key));else node.keys.forEach(key=>selectedKeys.delete(key));
+        selectionChanged();
+      }
+      if(event.target.matches('[data-remote-color]')){
+        const key=event.target.dataset.remoteColor,color=event.target.value;
+        remoteColors.set(key,color);
+        const item=[...layers.values()].find(layer=>layer.serviceKey===key);
+        if(item){item.color=color;item.layer.setStyle(layerStyle(color));updatePrintLegend();}
+      }
+    });
+    $('remoteLayerChecks').addEventListener('input',event=>{
+      if(!event.target.matches('[data-remote-color]'))return;
+      const key=event.target.dataset.remoteColor,color=event.target.value;remoteColors.set(key,color);
+      const item=[...layers.values()].find(layer=>layer.serviceKey===key);
+      if(item){item.color=color;item.layer.setStyle(layerStyle(color));updatePrintLegend();}
+    });
+    $('activeInputColor').addEventListener('input',event=>{
+      const item=layers.get(lastLocalLayerId);if(!item)return;
+      item.color=event.target.value;item.layer.setStyle(layerStyle(item.color));updatePrintLegend();renderInputCard();
+    });
+
+    // ── Input plumbing: results reset, input replacement, source selector, file picker / drag-drop, DXF CRS prompt ──
+    function clearIntersectionResults(silent=false){
+      for(const id of intersectionLayerIds){const item=layers.get(id);if(!item)continue;map.removeLayer(item.layer);layers.delete(id);}
+      intersectionLayerIds.clear();intersectionRecords=[];intersectionCompletedInputId=null;
+      $('intersectionReport').innerHTML='';clearSelection();$('clearSelection').disabled=true;
+      updatePrintLegend();refreshWizardNav();
+      if(!silent)toast('תוצאות החיתוך נוקו.');
+    }
+    // A new drawing / imported file replaces the current input layer (and everything derived from it).
+    function clearActiveInputLayer(){
+      if(drawInteraction)stopDrawing(false);
+      const item=layers.get(lastLocalLayerId);
+      if(!item||!isCheckableLayer(item))return;
+      clearIntersectionResults(true);qcCompletedInputId=null;activeResults=[];$('resultsPanel').classList.remove('show');
+      removeLayer(item.id,true);
+    }
+    // DXF carries no CRS: ask the user (resolves to 'EPSG:xxxx' or null when cancelled). Never guessed.
+    function askDxfCrs(){
+      const dialog=$('crsDialog'),select=$('crsSelect');
+      return new Promise(resolve=>{
+        dialog.addEventListener('close',()=>resolve(dialog.returnValue==='ok'?select.value:null),{once:true});
+        dialog.returnValue='';dialog.showModal();
+      });
+    }
+    $('inputMode').addEventListener('change',event=>{
+      const mode=event.target.value;
+      $('drawingControls').classList.toggle('show',mode==='draw');
+      if(mode!=='draw'&&drawInteraction)stopDrawing(true);
+      if(mode==='upload'){event.target.value='';$('fileInput').click();}
+    });
+    $('fileInput').addEventListener('change',event=>{const files=[...event.target.files];event.target.value='';importFiles(files);});
+    let dragDepth=0;
+    window.addEventListener('dragenter',event=>{if(!event.dataTransfer?.types?.includes('Files'))return;event.preventDefault();dragDepth++;document.body.classList.add('dragging');});
+    window.addEventListener('dragover',event=>{if(event.dataTransfer?.types?.includes('Files'))event.preventDefault();});
+    window.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)document.body.classList.remove('dragging');});
+    window.addEventListener('drop',event=>{
+      if(!event.dataTransfer?.files?.length)return;
+      event.preventDefault();dragDepth=0;document.body.classList.remove('dragging');importFiles([...event.dataTransfer.files]);
+    });
+
+    // קובצי ZIP של Shapefile: נדרש קובץ PRJ לכל שכבת SHP כדי שלא לנחש CRS.
+    // shpjs reprojects from the .prj. A typical Esri "Israeli_TM_Grid" .prj carries no datum shift, which places the data
+    // ~80 m away from where this page puts EPSG:2039 data (GeoJSON, DXF, WFS: EPSG 7-parameter transform). For such files
+    // the shpjs result is converted back to ITM with the .prj's own definition and forward again with the page's definition.
+    function isIsraeliTmPrj(text){
+      const t=String(text||''),num=name=>{const m=t.match(new RegExp(name+'"\\s*,\\s*(-?[\\d.]+)','i'));return m?Number(m[1]):NaN;};
+      return (/transverse[_ ]mercator/i.test(t)&&Math.abs(num('Central_Meridian')-35.2045169444444)<1e-6&&Math.abs(num('Scale_Factor')-1.0000067)<1e-9
+        &&Math.abs(num('False_Easting')-219529.584)<1e-3&&Math.abs(num('False_Northing')-626907.39)<1e-3)||/AUTHORITY\["EPSG"\s*,\s*"2039"\]\s*\]\s*$/i.test(t.trim());
+    }
+    function correctItmShapefile(fc,prjText){
+      let toItm;try{toItm=proj4(prjText);}catch(error){throw new Error('ה-PRJ מתאר רשת ITM אך לא ניתן לפענח אותו כדי להמיר בצורה אמינה. לא בוצע ניחוש.');}
+      const fromItm=proj4('EPSG:2039','EPSG:4326');
+      const fix=c=>{if(typeof c[0]==='number'){const r=fromItm.forward(toItm.forward([c[0],c[1]]));if(!Number.isFinite(r[0])||!Number.isFinite(r[1]))throw new Error('כשל בהמרת ITM.');return r;}return c.map(fix);};
+      const fixGeometry=g=>!g?g:g.type==='GeometryCollection'?{...g,geometries:g.geometries.map(fixGeometry)}:{...g,coordinates:fix(g.coordinates)};
+      return {...fc,features:fc.features.map(f=>({...f,geometry:fixGeometry(f.geometry)}))};
+    }
+    async function inspectShapefileZip(file){
+      const buffer=await file.arrayBuffer();
+      const JSZip=(await loadLib('jszip')).default;const zip=await JSZip.loadAsync(buffer);
+      const names=Object.keys(zip.files).filter(name=>!zip.files[name].dir);
+      const shpNames=names.filter(name=>/\.shp$/i.test(name));
+      if(!shpNames.length)throw new Error('קובץ ZIP אינו מכיל קובץ SHP.');
+      const prjFor=shpName=>names.find(name=>name.toLowerCase()===shpName.replace(/\.shp$/i,'.prj').toLowerCase());
+      const missing=shpNames.filter(shpName=>!prjFor(shpName));
+      if(missing.length)throw new Error(`חסר קובץ PRJ תואם עבור: ${missing.join(', ')}. יש להוסיף PRJ לכל שכבת SHP כדי להמיר CRS באופן אמין.`);
+      const prj=new Map();
+      for(const shpName of shpNames)prj.set(shpName.replace(/\.shp$/i,'').toLowerCase(),await zip.files[prjFor(shpName)].async('string'));
+      return {buffer,prj};
+    }
+
+    // Imported data must now be WGS84 degrees. Numbers outside lon/lat range mean the CRS was missing, wrong or not applied
+    // (e.g. an unreadable PRJ). Refuse instead of guessing, drawing the data elsewhere or checking the wrong place.
+    function assertWgs84Range(fc,sourceLabel){
+      let bad=0,total=0,sample=null;
+      const visit=c=>{if(typeof c[0]==='number'){total++;if(!(Math.abs(c[0])<=180&&Math.abs(c[1])<=90)){bad++;sample??=c;}return;}for(const k of c)visit(k);};
+      const walk=g=>{if(!g)return;if(g.type==='GeometryCollection')(g.geometries||[]).forEach(walk);else if(Array.isArray(g.coordinates))visit(g.coordinates);};
+      for(const feature of fc.features)walk(feature.geometry);
+      if(bad)throw new Error(`${bad.toLocaleString('he-IL')} מתוך ${total.toLocaleString('he-IL')} קודקודים ב-${sourceLabel} אינם בטווח מעלות WGS84 (למשל ${sample.slice(0,2).join(', ')}). מערכת הצירים חסרה, שגויה או לא הוחלה; לא בוצע ניחוש. הגדירו CRS מפורש (GeoJSON: חבר crs, Shapefile: קובץ PRJ תקין, DXF: בחירת CRS).`);
+    }
+    async function importFiles(files){
+      const file=files[0];if(!file)return;
+      const ext=file.name.split('.').pop().toLowerCase();
+      try{
+        if(ext==='dwg')throw new Error('DWG אינו נתמך. יש לייצא את הקובץ ל-DXF או GeoJSON.');
+        let fc,kind='GEOJSON',name=file.name.replace(/\.[^.]+$/,''),itmCorrected=false;
+        if(ext==='zip'){
+          toast(`מפענח ${file.name}…`);
+          const {buffer,prj}=await inspectShapefileZip(file);const shp=(await loadLib('shp')).default;let parsed;
+          try{parsed=await shp(buffer);}catch(error){throw new Error(`לא ניתן לפענח את ה-Shapefile או את קובץ ה-PRJ שלו (${error?.message||'שגיאה לא מזוהה'}). לא בוצע ניחוש של מערכת צירים.`);}
+          const collections=Array.isArray(parsed)?parsed:(parsed?.type?[parsed]:Object.entries(parsed||{}).map(([fileName,collection])=>({...collection,fileName})));
+          const features=[];
+          for(const collection of collections){
+            let part=asFeatureCollection(collection);
+            const prjText=prj.get(String(collection.fileName||'').toLowerCase().replace(/\.shp$/i,''))??(prj.size===1?[...prj.values()][0]:undefined);
+            if(prjText&&isIsraeliTmPrj(prjText)){part=correctItmShapefile(part,prjText);itmCorrected=true;}
+            for(const feature of part.features)features.push({...feature,properties:{...(feature.properties||{}),_sourceLayer:collection.fileName||''}});
+          }
+          fc={type:'FeatureCollection',features};kind='SHAPEFILE';
+        }else if(ext==='dxf'){
+          const raw=await askDxfCrs();
+          if(!raw)throw new Error('ייבוא DXF בוטל: יש לציין מערכת צירים.');
+          const crs=/^EPSG:/i.test(raw.trim())?raw.trim().toUpperCase():raw.trim();
+          toast(`מפענח ${file.name}…`);
+          const {DxfParser}=await loadLib('dxf');const parser=new DxfParser();const drawing=parser.parseSync(await file.text());const converted=dxfToGeoJSON(drawing,crs);
+          fc=converted.fc;kind='DXF';
+          const unitNote=(converted.units!==undefined&&![0,6].includes(Number(converted.units))&&crs.toUpperCase()!=='EPSG:4326')?` DXF מצהיר על יחידות שאינן מטרים ($INSUNITS=${converted.units}) – ודאו שהן תואמות למערכת הצירים שנבחרה.`:'';
+          if(converted.skipped||unitNote)toast(`${converted.skipped?`${converted.skipped} ישויות DXF לא נתמכות או עם קואורדינטות לא תקינות דולגו.`:''}${unitNote}`,7000);
+        }else if(ext==='geojson'||ext==='json'){
+          const data=JSON.parse(await file.text());fc=transformFeatureCollection(data,geoJSONDeclaredCrs(data));kind='GEOJSON';
+        }else throw new Error('סוג קובץ לא נתמך.');
+        if(!fc?.features?.length)throw new Error('לא נמצאו ישויות בקובץ.');
+        assertWgs84Range(fc,kind==='SHAPEFILE'?'Shapefile':kind==='DXF'?'DXF':'GeoJSON');
+        clearActiveInputLayer();
+        const item=addGeoJSONLayer(fc,name,kind);
+        $('inputMode').value='';$('drawingControls').classList.remove('show');
+        toast(`נטענו ${item.geojson.features.length.toLocaleString('he-IL')} ישויות.${itmCorrected?' ה-Shapefile ב-ITM הומר לפי הגדרת EPSG:2039 של האפליקציה (כולל המרת datum).':''}`,itmCorrected?6000:3500);
+      }catch(error){console.error('Import error:',error);toast(`הייבוא נכשל: ${error.message||error}`,6500);}
+    }
+
+    function dxfToGeoJSON(drawing,sourceCrs){
+      const isProj4=/^\+proj=/i.test(sourceCrs);
+      const src=sourceCrs;
+      if(sourceCrs!=='EPSG:4326'&&!isProj4&&!proj4.defs(src))throw new Error(`מערכת הצירים ${sourceCrs} אינה רשומה ב-proj4.`);
+      const transform=point=>{
+        if(!point||!Number.isFinite(Number(point.x))||!Number.isFinite(Number(point.y)))return null;
+        const xy=[Number(point.x),Number(point.y)];const ll=sourceCrs==='EPSG:4326'?xy:proj4(src,'EPSG:4326',xy);
+        if(!ll.every(Number.isFinite)||ll[0]<-180||ll[0]>180||ll[1]<-90||ll[1]>90)return null;
+        return ll;
+      };
+      const same=(a,b)=>Math.abs(a[0]-b[0])<1e-12&&Math.abs(a[1]-b[1])<1e-12;
+      function expandPolyline(vertices,closed){
+        if(!Array.isArray(vertices)||vertices.length<2)return [];
+        const output=[];const segmentCount=closed?vertices.length:vertices.length-1;
+        for(let i=0;i<segmentCount;i++){
+          const a=vertices[i],b=vertices[(i+1)%vertices.length];const ta=transform(a),tb=transform(b);
+          if(!ta||!tb)return [];
+          if(!output.length)output.push(ta);
+          const bulge=Number(a.bulge||0);
+          if(Math.abs(bulge)<1e-10){output.push(tb);continue;}
+          const dx=Number(b.x)-Number(a.x),dy=Number(b.y)-Number(a.y),chord=Math.hypot(dx,dy);
+          if(!Number.isFinite(chord)||chord===0)continue;
+          const theta=4*Math.atan(bulge),radius=chord*(1+bulge*bulge)/(4*Math.abs(bulge));
+          const offset=chord*(1-bulge*bulge)/(4*bulge);
+          const mx=(Number(a.x)+Number(b.x))/2,my=(Number(a.y)+Number(b.y))/2;
+          const cx=mx-(dy/chord)*offset,cy=my+(dx/chord)*offset;
+          const start=Math.atan2(Number(a.y)-cy,Number(a.x)-cx);
+          const steps=Math.max(1,Math.ceil(Math.abs(theta)/(Math.PI/36)));
+          for(let step=1;step<=steps;step++){
+            if(closed&&i===segmentCount-1&&step===steps)continue;
+            const angle=start+theta*step/steps;
+            const p=transform({x:cx+radius*Math.cos(angle),y:cy+radius*Math.sin(angle)});if(!p)return [];output.push(p);
+          }
+          if(!closed&&(!output.length||!same(output[output.length-1],tb)))output.push(tb);
+        }
+        if(closed&&output.length>=3&&!same(output[0],output[output.length-1]))output.push(output[0]);
+        return output;
+      }
+      const entities=drawing.entities||[];const features=[];let skipped=0;
+      for(const entity of entities){
+        const type=String(entity.type||'').toUpperCase();let geometry=null;
+        if(type==='LINE'){
+          const a=transform(entity.startPoint),b=transform(entity.endPoint);if(a&&b)geometry={type:'LineString',coordinates:[a,b]};
+        }else if(type==='LWPOLYLINE'||type==='POLYLINE'){
+          const vertices=entity.vertices||[];const closed=Boolean(entity.shape||entity.closed||entity.isClosed);
+          const points=expandPolyline(vertices,closed);
+          if(closed&&points.length>=4)geometry={type:'Polygon',coordinates:[points]};else if(points.length>=2)geometry={type:'LineString',coordinates:points};
+        }else if(type==='SPLINE'){
+          const vertices=entity.fitPoints||entity.fitpoints;
+          if(Array.isArray(vertices)&&vertices.length>=2){const points=vertices.map(transform);if(points.every(Boolean))geometry={type:'LineString',coordinates:points};}
+        }else if(type==='POINT'){
+          const point=transform(entity.position||entity.location||entity.startPoint);if(point)geometry={type:'Point',coordinates:point};
+        }else if(type==='CIRCLE'||type==='ARC'){
+          const radius=Number(entity.radius);const center=entity.center;
+          if(center&&Number.isFinite(radius)&&radius>0){
+            let start=type==='CIRCLE'?0:Number(entity.startAngle||0),end=type==='CIRCLE'?Math.PI*2:Number(entity.endAngle||0);
+            if(type==='ARC'&&end<start)end+=Math.PI*2;
+            const steps=type==='CIRCLE'?72:Math.max(2,Math.ceil((end-start)/(Math.PI/36)));const points=[];
+            for(let i=0;i<=steps;i++){const angle=start+(end-start)*i/steps;const p=transform({x:Number(center.x)+radius*Math.cos(angle),y:Number(center.y)+radius*Math.sin(angle)});if(!p){points.length=0;break;}points.push(p);}
+            if(type==='CIRCLE'&&points.length>=4)geometry={type:'Polygon',coordinates:[points]};else if(type==='ARC'&&points.length>=2)geometry={type:'LineString',coordinates:points};
+          }
+        }
+        if(geometry)features.push({type:'Feature',properties:{סוג_ישות:type,שכבת_CAD:entity.layer||'0',מזהה_CAD:entity.handle||''},geometry});else skipped++;
+      }
+      if(!features.length)throw new Error('לא נמצאו ישויות DXF נתמכות. טקסט, בלוקים, SOLID, ישויות תלת־ממד וישויות SPLINE ללא Fit Points אינם מומרים.');
+      return {fc:{type:'FeatureCollection',features},skipped,units:drawing.header?.['$INSUNITS']};
+    }
+
+    // בדיקות גאומטריה: תקינות קואורדינטות, טבעות, כפילויות, חיתוכים עצמיים ומדידות.
+    function collectPositions(value,out=[]){
+      if(!Array.isArray(value)){if(value!==undefined)out.push(null);return out;}
+      if(value.length===0)return out;
+      if(!value.some(component=>Array.isArray(component)))out.push(value);
+      else for(const part of value)collectPositions(part,out);
+      return out;
+    }
+    function geometrySequences(geometry,out=[]){
+      if(!geometry)return out;
+      if(geometry.type==='GeometryCollection'){for(const g of geometry.geometries||[])geometrySequences(g,out);return out;}
+      const c=geometry.coordinates;if(!Array.isArray(c))return out;
+      if(geometry.type==='LineString')out.push({type:'line',coordinates:c});
+      else if(geometry.type==='MultiLineString')for(const line of c)out.push({type:'line',coordinates:line});
+      else if(geometry.type==='Polygon')for(const ring of c)out.push({type:'ring',coordinates:ring});
+      else if(geometry.type==='MultiPolygon')for(const polygon of c)for(const ring of polygon)out.push({type:'ring',coordinates:ring});
+      else if(geometry.type==='Point')out.push({type:'point',coordinates:[c]});
+      else if(geometry.type==='MultiPoint')out.push({type:'point',coordinates:c});
+      return out;
+    }
+    function positionsValid(geometry){
+      const positions=geometry?.type==='GeometryCollection'?(geometry.geometries||[]).flatMap(child=>positionsValid(child).positions):collectPositions(geometry?.coordinates||[]);
+      let invalid=0;
+      for(const p of positions){if(!Array.isArray(p)||p.length<2||p.some(value=>typeof value!=='number'||!Number.isFinite(value))||p[0]<-180||p[0]>180||p[1]<-90||p[1]>90)invalid++;}
+      return {count:positions.length,invalid,positions};
+    }
+    function geometryIsEmpty(geometry){
+      if(!geometry)return true;
+      if(geometry.type==='GeometryCollection')return !(geometry.geometries||[]).length||(geometry.geometries||[]).every(geometryIsEmpty);
+      return collectPositions(geometry.coordinates||[]).length===0;
+    }
+    function emptyGeometryParts(geometry,path=''){
+      if(!geometry)return [path||'גאומטריה'];
+      if(geometry.type==='GeometryCollection'){
+        const parts=[];const children=geometry.geometries||[];
+        if(!children.length)return [path||'GeometryCollection'];
+        children.forEach((child,index)=>parts.push(...emptyGeometryParts(child,`${path} / רכיב ${index+1}`)));return parts;
+      }
+      const c=geometry.coordinates;
+      if(!Array.isArray(c)||!c.length)return [path||geometry.type];
+      if(geometry.type==='MultiLineString')return c.flatMap((line,index)=>!Array.isArray(line)||!line.length?[`${path} / קו ${index+1}`]:[]);
+      if(geometry.type==='Polygon')return c.flatMap((ring,index)=>!Array.isArray(ring)||!ring.length?[`${path} / טבעת ${index+1}`]:[]);
+      if(geometry.type==='MultiPolygon')return c.flatMap((polygon,index)=>!Array.isArray(polygon)||!polygon.length?[`${path} / פוליגון ${index+1}`]:polygon.flatMap((ring,ringIndex)=>!Array.isArray(ring)||!ring.length?[`${path} / פוליגון ${index+1}, טבעת ${ringIndex+1}`]:[]));
+      return [];
+    }
+    function samePosition(a,b){return Array.isArray(a)&&Array.isArray(b)&&a.length>=2&&b.length>=2&&Math.abs(a[0]-b[0])<1e-12&&Math.abs(a[1]-b[1])<1e-12;}
+    function geometryDuplicateVertices(geometry){
+      let consecutive=0,repeated=0;
+      for(const sequence of geometrySequences(geometry)){
+        const coords=sequence.coordinates||[];const end=sequence.type==='ring'&&coords.length>1&&samePosition(coords[0],coords[coords.length-1])?coords.length-1:coords.length;
+        const seen=new Set();
+        for(let i=0;i<end;i++){
+          const point=coords[i];if(!Array.isArray(point)||point.length<2)continue;
+          const key=`${point[0]},${point[1]}`;
+          if(i>0&&samePosition(point,coords[i-1]))consecutive++;
+          if(seen.has(key))repeated++;else seen.add(key);
+        }
+      }
+      return {consecutive,repeated};
+    }
+    function polygonRings(geometry){
+      if(!geometry)return [];
+      if(geometry.type==='GeometryCollection')return (geometry.geometries||[]).flatMap(polygonRings);
+      if(geometry.type==='Polygon')return geometry.coordinates||[];
+      if(geometry.type==='MultiPolygon')return (geometry.coordinates||[]).flatMap(p=>p||[]);
+      return [];
+    }
+    function canonicalGeometry(geometry){
+      const roundPosition=position=>position.map(value=>typeof value==='number'?Number(value.toFixed(10)):value);
+      const compare=(a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b));
+      const leastRotation=sequence=>{
+        const n=sequence.length;if(n<2)return sequence.slice();
+        const keys=sequence.map(point=>JSON.stringify(point));let i=0,j=1,k=0;
+        while(i<n&&j<n&&k<n){const a=keys[(i+k)%n],b=keys[(j+k)%n];if(a===b){k++;continue;}if(a>b){i=i+k+1;if(i<=j)i=j+1;}else{j=j+k+1;if(j<=i)j=i+1;}k=0;}
+        const start=Math.min(i,j);return [...sequence.slice(start),...sequence.slice(0,start)];
+      };
+      const canonicalLine=(coordinates,ring=false)=>{
+        const points=(coordinates||[]).map(roundPosition);
+        if(ring&&points.length>1&&samePosition(points[0],points[points.length-1]))points.pop();
+        let best;
+        if(ring){const forward=leastRotation(points),reverse=leastRotation(points.slice().reverse());best=compare(forward,reverse)<=0?forward:reverse;return best.length?[...best,best[0]]:[];}
+        const reverse=points.slice().reverse();best=compare(points,reverse)<=0?points:reverse;return best;
+      };
+      const canonicalGeometryObject=geom=>{
+        if(!geom)return null;
+        if(geom.type==='GeometryCollection')return {type:geom.type,geometries:(geom.geometries||[]).map(canonicalGeometryObject).sort(compare)};
+        const c=geom.coordinates||[];
+        if(geom.type==='Point')return {type:geom.type,coordinates:roundPosition(c)};
+        if(geom.type==='MultiPoint')return {type:geom.type,coordinates:c.map(roundPosition).sort(compare)};
+        if(geom.type==='LineString')return {type:geom.type,coordinates:canonicalLine(c)};
+        if(geom.type==='MultiLineString')return {type:geom.type,coordinates:c.map(line=>canonicalLine(line)).sort(compare)};
+        if(geom.type==='Polygon'){
+          const rings=c.map((ring,index)=>canonicalLine(ring,true));
+          return {type:geom.type,coordinates:rings.length?[rings[0],...rings.slice(1).sort(compare)]:[]};
+        }
+        if(geom.type==='MultiPolygon')return {type:geom.type,coordinates:c.map(poly=>{const rings=poly.map(ring=>canonicalLine(ring,true));return rings.length?[rings[0],...rings.slice(1).sort(compare)]:[];}).sort(compare)};
+        return {type:geom.type,coordinates:c};
+      };
+      try{return JSON.stringify(canonicalGeometryObject(geometry));}catch{return String(geometry);}
+    }
+    $('runQc').addEventListener('click',async()=>{
+      const button=$('runQc'),item=layers.get(lastLocalLayerId);if(!item||!isCheckableLayer(item)){toast('יש לייבא קובץ או ליצור שרטוט לפני בדיקת גאומטריות.');return;}
+      setBusy(button,true,'בודק…');
+      try{
+        const issues=[],seen=new Map();let lastYield=performance.now();
+        const addIssue=(feature,message,focusGeometry=null,severity='error')=>issues.push({layerId:item.id,featureId:feature.properties?._qaId,featureLabel:featureLabel(feature),message,focusGeometry,severity});
+        const list=item.geojson.features;
+        for(let index=0;index<list.length;index++){
+          const feature=list[index],geom=feature.geometry;
+          if(!geom){addIssue(feature,'חסרה גאומטריה');continue;}
+          if(geometryIsEmpty(geom)){addIssue(feature,'גאומטריה ריקה');continue;}
+          const emptyParts=emptyGeometryParts(geom);if(emptyParts.length)for(const part of emptyParts)addIssue(feature,`רכיב גאומטרי ריק: ${part}`);
+          const coords=positionsValid(geom);
+          if(coords.invalid)addIssue(feature,`${coords.invalid} קואורדינטות אינן תקינות או מחוץ לטווח EPSG:4326`);
+          if(!coords.count)addIssue(feature,'לא נמצאו קואורדינטות בגאומטריה');
+          const key=canonicalGeometry(geom);
+          if(seen.has(key))addIssue(feature,`גאומטריה כפולה של ישות ${seen.get(key)}`,null,'warning');else seen.set(key,featureLabel(feature));
+          const duplicates=geometryDuplicateVertices(geom);
+          if(duplicates.consecutive)addIssue(feature,`${duplicates.consecutive} קודקודים עוקבים כפולים`);
+          if(duplicates.repeated>duplicates.consecutive)addIssue(feature,`${duplicates.repeated-duplicates.consecutive} קודקודים חוזרים נוספים`,null,'warning');
+          const rings=polygonRings(geom);
+          for(let r=0;r<rings.length;r++){
+            const ring=rings[r];
+            if(!Array.isArray(ring)||ring.length<4){addIssue(feature,`טבעת פוליגון ${r+1} כוללת פחות מארבעה קודקודים`);continue;}
+            const closed=samePosition(ring[0],ring[ring.length-1]);
+            if(!closed)addIssue(feature,`טבעת פוליגון ${r+1} אינה סגורה`);
+            const unique=new Set(ring.slice(0,closed?-1:undefined).map(p=>Array.isArray(p)?`${p[0]},${p[1]}`:'invalid'));
+            if(unique.size<3)addIssue(feature,`לטבעת פוליגון ${r+1} אין שלושה קודקודים ייחודיים`);
+            if(closed&&coords.invalid===0){
+              try{const area=turf.area(turf.polygon([ring]));if(!Number.isFinite(area)||area<=0.0001)addIssue(feature,`שטח טבעת פוליגון ${r+1} אפס או זניח`);}
+              catch(error){addIssue(feature,`לא ניתן לחשב שטח של טבעת ${r+1}: ${error.message||error}`);}
+            }
+          }
+          const sequences=geometrySequences(geom);
+          if(rings.length){
+            try{const area=turf.area(feature);if(!Number.isFinite(area)||area<=0.0001)addIssue(feature,'שטח הפוליגון אפס או זניח');}
+            catch(error){addIssue(feature,`לא ניתן לחשב שטח: ${error.message||error}`);}
+          }
+          for(const sequence of sequences.filter(s=>s.type==='line')){
+            const line=sequence.coordinates;
+            if(!Array.isArray(line)||line.length<2){addIssue(feature,'מקטע קווי כולל פחות משני קודקודים');continue;}
+            if(coords.invalid===0){
+              try{const length=turf.length(turf.lineString(line),{units:'meters'});if(!Number.isFinite(length)||length<0.01)addIssue(feature,'מקטע קווי באורך אפס או קטן מ-0.01 מטר');}
+              catch(error){addIssue(feature,`לא ניתן לחשב אורך מקטע: ${error.message||error}`);}
+            }
+          }
+          if(sequences.some(sequence=>sequence.type==='line'||sequence.type==='ring')&&coords.invalid===0){
+            try{const kinks=turf.kinks(feature);if(kinks.features.length)addIssue(feature,`${kinks.features.length} חיתוכים עצמיים נמצאו`,kinks.features[0].geometry);}
+            catch(error){addIssue(feature,`בדיקת חיתוכים עצמיים נכשלה: ${error.message||error}`);}
+          }
+          if(typeof turf.booleanValid==='function'&&coords.invalid===0){
+            try{if(!turf.booleanValid(feature))addIssue(feature,'הגאומטריה אינה תקינה לפי בדיקת Turf.js');}
+            catch(error){addIssue(feature,`בדיקת תקינות נכשלה: ${error.message||error}`);}
+          }
+          if(performance.now()-lastYield>40){if(button.lastChild)button.lastChild.nodeValue=`בודק… ${Math.round(index/list.length*100)}%`;await yieldToBrowser();lastYield=performance.now();}
+        }
+        showResults('בדיקת גאומטריות',`${item.name} · נבדקו ${list.length.toLocaleString('he-IL')} ישויות`,issues,'qc');
+        qcCompletedInputId=item.id;refreshWizardNav();
+        const errors=issues.filter(issue=>issue.severity!=='warning').length,warnings=issues.length-errors;
+        toast(issues.length?`הבדיקה הסתיימה: ${errors} שגיאות ו-${warnings} אזהרות.`:'הבדיקה הסתיימה. לא נמצאו ממצאים בבדיקות שהופעלו.');
+      }catch(error){console.error('Geometry QA error:',error);toast(`בדיקת הגאומטריות נכשלה: ${error.message||error}`,6000);}
+      finally{setBusy(button,false);}
+    });
+
+    // טעינת קטלוגי השירותים הרשמיים בזמן ריצה – אין רשימת שכבות קבועה בקוד.
+    const MAX_INFLIGHT=12,slotWaiters=[];let inflight=0;
+    async function acquireSlot(){if(inflight<MAX_INFLIGHT){inflight++;return;}await new Promise(resolve=>slotWaiters.push(resolve));}
+    function releaseSlot(){const next=slotWaiters.shift();if(next)next();else inflight--;}
+    async function fetchText(url,label,timeoutMs=25000){await acquireSlot();try{return await fetchTextRaw(url,label,timeoutMs);}finally{releaseSlot();}}
+    async function fetchTextRaw(url,label,timeoutMs=25000){
+      const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),timeoutMs);
+      try{
+        const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json, application/geo+json, application/xml, text/xml'}});
+        const text=await response.text();if(!response.ok)throw new Error(`${label}: HTTP ${response.status}`);return text;
+      }catch(error){
+        if(error.name==='AbortError')throw new Error(`${label}: פג הזמן הקצוב לתגובה.`);
+        if(error instanceof TypeError)throw new Error(`${label}: בקשת הרשת נכשלה. ייתכן שהשירות חסם CORS או שאינו זמין.`);
+        throw error;
+      }finally{clearTimeout(timer);}
+    }
+    async function fetchJson(url,label,timeoutMs=25000){
+      const text=await fetchText(url,label,timeoutMs);let data;
+      try{data=JSON.parse(text);}catch{
+        const xml=new DOMParser().parseFromString(text,'application/xml');
+        const exception=xml.querySelector('ExceptionText,ServiceException,ows\\:ExceptionText');
+        throw new Error(exception?.textContent?.trim()||`${label}: השירות החזיר תשובה שאינה JSON.`);
+      }
+      if(data.error){
+        const code=Number(data.error.code),detail=[data.error.message,...(data.error.details||[])].filter(text=>text&&text!=='json').join('; ');
+        if([401,403,498,499].includes(code)||/token/i.test(detail))throw new Error(`${label}: השירות דורש הרשאה (token) ואינו זמין לשאילתה ציבורית.`);
+        throw new Error(`${label}: שגיאת שירות${code?` ${code}`:''}${detail?` – ${detail}`:' (ייתכן שהשכבה הוסרה או שמזהה השכבה ברישום אינו מעודכן)'}.`);
+      }
+      return data;
+    }
+    // ── layer-registry.yaml → provider/service/layer tree + flat definitions used by the analysis engine ──
+    function buildRegistry(doc){
+      if(!doc||!Array.isArray(doc.providers))throw new Error('מבנה קובץ הרישום אינו תקין (חסר providers).');
+      registry.defs.clear();registry.order=[];registry.generated=doc.generated||'';
+      registry.providers=doc.providers.map(p=>{
+        const providerName=p.name||p.id;
+        const pnode={nid:`p:${p.id}`,kind:'provider',name:providerName,level:p.level,children:[]};
+        for(const s of p.services||[]){
+          const snode={nid:`s:${s.id}`,kind:'service',name:s.name||s.id,service:s,children:[]};
+          const protocol=s.type==='WFS'?'wfs':(s.type==='MapServer'||s.type==='FeatureServer')?'arcgis':null;
+          const queryable=s.status==='operational'&&!!protocol&&!!s.query;    // cors_blocked / auth / unavailable stay listed but not selectable
+          const byId=new Map();
+          for(const l of s.layers||[]){
+            const key=`${s.id}:${l.id}`,analyzable=queryable&&l.usage==='analysis';
+            const node={nid:`l:${key}`,kind:l.type==='group'?'group':'layer',name:l.name||String(l.id),layer:l,service:s,children:[],key:analyzable?key:null};
+            if(analyzable){
+              const def={key,provider:p.id,providerName,serviceId:s.id,serviceName:s.name||s.id,protocol,name:l.name||String(l.id),geometry:l.geometry||null};
+              if(protocol==='wfs')Object.assign(def,{typeName:String(l.id),endpoint:s.url,crsList:l.crs||[],spatialOperators:s.spatial_operators||[]});
+              else Object.assign(def,{layerId:l.id,url:`${String(s.url).replace(/\/+$/,'')}/${l.id}`});
+              registry.defs.set(key,def);registry.order.push(key);
+            }
+            byId.set(String(l.id),node);
+          }
+          for(const l of s.layers||[]){
+            const node=byId.get(String(l.id)),parent=l.parent!==undefined&&l.parent!==null?byId.get(String(l.parent)):null;
+            (parent&&parent!==node?parent.children:snode.children).push(node);
+          }
+          pnode.children.push(snode);
+        }
+        return pnode;
+      });
+      const finish=node=>{node.children.forEach(finish);node.keys=node.key?[node.key]:node.children.flatMap(child=>child.keys);node.text=String(node.name).toLowerCase();};
+      registry.providers.forEach(finish);
+      for(const key of [...selectedKeys])if(!registry.defs.has(key))selectedKeys.delete(key);
+    }
+    async function loadRegistry(){
+      registry.status='loading';registry.error='';refreshRemoteCheckboxes();
+      try{
+        if(location.protocol==='file:')throw new Error('יש להגיש את האפליקציה דרך שרת HTTP (למשל GitHub Pages) כדי לקרוא את layer-registry.yaml.');
+        const [text,mod]=await Promise.all([fetchText(REGISTRY_URL,'layer-registry.yaml'),loadLib('yaml')]);
+        const parse=mod.load||mod.default?.load;if(typeof parse!=='function')throw new Error('מפענח YAML לא נטען.');
+        buildRegistry(parse(text));
+        registry.status='ready';
+        $('appStatus').textContent=`רישום שכבות: ${registry.providers.length} ספקים, ${registry.defs.size.toLocaleString('he-IL')} שכבות לניתוח מרחבי`;
+      }catch(error){
+        console.error('Layer registry error:',error);
+        registry.status='error';registry.error=error.message||String(error);
+        toast(`טעינת רישום השכבות נכשלה: ${registry.error}`,6000);
+      }
+      refreshRemoteCheckboxes();
+    }
+    function padBbox(bbox){
+      const dx=Math.max((bbox[2]-bbox[0])*.015,.0001),dy=Math.max((bbox[3]-bbox[1])*.015,.0001);
+      return [Math.max(-180,bbox[0]-dx),Math.max(-90,bbox[1]-dy),Math.min(180,bbox[2]+dx),Math.min(90,bbox[3]+dy)];
+    }
+    function currentMapBbox(){
+      const size=map.getSize();if(!size)throw new Error('מידות המפה אינן זמינות.');
+      const extent=map.getView().calculateExtent(size);const bbox=ol.proj.transformExtent(extent,'EPSG:3857','EPSG:4326');
+      if(!bbox.every(Number.isFinite))throw new Error('לא ניתן לחשב את תחום המפה.');
+      return padBbox([Math.max(-180,bbox[0]),Math.max(-90,bbox[1]),Math.min(180,bbox[2]),Math.min(90,bbox[3])]);
+    }
+    function featureCollectionBbox(item){
+      const boxes=[];
+      for(const feature of item.geojson.features){
+        if(!feature.geometry)continue;
+        try{const b=turf.bbox(feature);if(b.every(Number.isFinite)&&b[0]<=b[2]&&b[1]<=b[3])boxes.push(b);}catch{}
+      }
+      if(!boxes.length)throw new Error(`לא ניתן לחשב תחום תקין לשכבה ${item.name}.`);
+      const bbox=[Infinity,Infinity,-Infinity,-Infinity];   // plain loop: Math.min(...array) throws RangeError on very large inputs
+      for(const b of boxes){if(b[0]<bbox[0])bbox[0]=b[0];if(b[1]<bbox[1])bbox[1]=b[1];if(b[2]>bbox[2])bbox[2]=b[2];if(b[3]>bbox[3])bbox[3]=b[3];}
+      return padBbox(bbox);
+    }
+    function bboxCovers(outer,inner){return !!outer&&outer[0]<=inner[0]&&outer[1]<=inner[1]&&outer[2]>=inner[2]&&outer[3]>=inner[3];}
+    function normalizeRemoteGeoJSON(data,requestedCrs='EPSG:4326'){
+      const fc=asFeatureCollection(data);
+      const declared=data?.crs?.properties?.name||data?.crs?.name||'';
+      const sourceCrs=declared?parseCrsName(declared):requestedCrs;
+      const out=transformFeatureCollection(fc,sourceCrs);
+      assertWgs84Range(out,'תשובת השירות');   // ensures a mislabelled / undeclared CRS cannot produce a silent "0 intersections"
+      return out;
+    }
+    function xmlEscape(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));}
+    function fnv1a(value){let hash=2166136261;for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}return (hash>>>0).toString(16);}
+    function spatialFilterSignature(filter){
+      if(!filter)return '';
+      return filter._signature??=fnv1a(JSON.stringify({operation:filter.operation,remoteIsSource:filter.remoteIsSource,geometries:filter.features.map(feature=>feature.geometry)}));
+    }
+    // ═════════════════════════════════════════════════════════════════════════
+    //  WFS fetch (BBOX-only, 4-step fallback) + GEOS prepared-geometry intersection
+    // ═════════════════════════════════════════════════════════════════════════
+    const LAYER_CONCURRENCY=4;          // layers checked at the same time (3–4 is gentle on public GeoServers)
+    const WFS_ATTEMPT_TIMEOUT=20000;    // ms for one HTTP attempt; a timeout aborts the layer instead of retrying
+    const WFS_SLIM_PROPERTIES=true;     // ask only for geometry + label fields when DescribeFeatureType is available
+    const GEOS_URLS={
+      core:'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/geos.esm.js',
+      helpers:'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/helpers/geos.helpers.esm.js'
+    };
+    const WFS_EXCEPTION_RE=/<\s*(?:[\w.-]+:)?(?:ExceptionReport|ServiceExceptionReport|ServiceException)\b/i;
+    const DISPLAY_FIELD_RE=/^(name|title|pl_number|plan_number|pl_name|plan_name|gush_num|parcel_num|id|fid|objectid)$/i;
+
+    // ── coordinate helpers ────────────────────────────────────────────────────
+    const extentMemo=new WeakMap();
+    function geometryExtent(geometry){
+      if(!geometry)return null;
+      let cached=extentMemo.get(geometry);if(cached!==undefined)return cached;
+      const box=[Infinity,Infinity,-Infinity,-Infinity];
+      const visit=c=>{
+        if(typeof c[0]==='number'){const x=c[0],y=c[1];if(x<box[0])box[0]=x;if(x>box[2])box[2]=x;if(y<box[1])box[1]=y;if(y>box[3])box[3]=y;return;}
+        for(let i=0;i<c.length;i++)visit(c[i]);
+      };
+      if(geometry.type==='GeometryCollection'){
+        for(const child of geometry.geometries||[]){const e=geometryExtent(child);if(e){box[0]=Math.min(box[0],e[0]);box[1]=Math.min(box[1],e[1]);box[2]=Math.max(box[2],e[2]);box[3]=Math.max(box[3],e[3]);}}
+      }else if(geometry.coordinates)visit(geometry.coordinates);
+      cached=box.every(Number.isFinite)&&box[0]<=box[2]&&box[1]<=box[3]?box:null;
+      extentMemo.set(geometry,cached);return cached;
+    }
+    function firstPosition(geometry){
+      if(!geometry)return null;
+      if(geometry.type==='GeometryCollection'){for(const child of geometry.geometries||[]){const p=firstPosition(child);if(p)return p;}return null;}
+      let c=geometry.coordinates;while(Array.isArray(c)&&Array.isArray(c[0]))c=c[0];
+      return Array.isArray(c)&&Number.isFinite(c[0])&&Number.isFinite(c[1])?c:null;
+    }
+    function swapGeometryXY(geometry){
+      if(!geometry)return;
+      if(geometry.type==='GeometryCollection'){(geometry.geometries||[]).forEach(swapGeometryXY);return;}
+      const visit=c=>{if(typeof c[0]==='number'){const t=c[0];c[0]=c[1];c[1]=t;return;}for(const child of c)visit(child);};
+      if(geometry.coordinates)visit(geometry.coordinates);
+    }
+    // CRS resolution for WFS responses. The declared CRS (GeoJSON `crs` member / GML srsName) wins; coordinates are only
+    // used to VERIFY it (and to undo a [North,East] axis flip of ITM). Nothing is guessed: if the numbers do not fit the
+    // declared — or, when nothing is declared, the requested — system, the response is rejected.
+    const CRS_WINDOWS={                       // generous Israel-region windows for the systems this page can reproject
+      'EPSG:2039':{x:[0,400000],y:[250000,900000]},
+      'EPSG:3857':{x:[3.3e6,4.5e6],y:[3.0e6,4.4e6]},
+      'EPSG:4326':{x:[30,40],y:[26,36]}
+    };
+    const fitsWindow=(code,a,b)=>{const w=CRS_WINDOWS[code];return !!w&&a>=w.x[0]&&a<=w.x[1]&&b>=w.y[0]&&b<=w.y[1];};
+    function resolveResponseCrs(features,declaredRaw,requested='EPSG:2039'){
+      let declared=null;
+      if(declaredRaw){
+        try{declared=parseCrsName(declaredRaw);}catch{throw new Error(`התשובה הצהירה על מערכת צירים שאינה נתמכת: ${declaredRaw}`);}
+        if(!CRS_WINDOWS[declared])throw new Error(`מערכת הצירים ${declared} אינה נתמכת בבדיקת החיתוך.`);
+      }
+      let p=null;for(const f of features){p=firstPosition(f.geometry);if(p)break;}
+      if(!p)return {code:declared||requested,swap:false,basis:declared?'declared':'requested'};
+      const [a,b]=p;
+      // only ITM gets an axis-flip correction: its easting/northing ranges cannot be confused with each other
+      const attempt=(code,basis)=>fitsWindow(code,a,b)?{code,swap:false,basis}:(code==='EPSG:2039'&&fitsWindow(code,b,a)?{code,swap:true,basis}:null);
+      if(declared){
+        const r=attempt(declared,'declared');if(r)return r;
+        throw new Error(`הקואורדינטות בתשובה אינן תואמות למערכת הצירים שהוצהרה (${declared}).`);
+      }
+      const r=attempt(requested,'requested')||(requested!=='EPSG:4326'?attempt('EPSG:4326','geojson-default'):null);   // RFC 7946 default
+      if(r)return r;
+      throw new Error('לא ניתן לקבוע את מערכת הצירים של התשובה: היא לא הוצהרה והקואורדינטות אינן תואמות לבקשה.');
+    }
+    const projCache=new Map();
+    function projForward(from,to){
+      const key=`${from}>${to}`;let fn=projCache.get(key);
+      if(!fn){const converter=proj4(from,to);fn=p=>converter.forward(p);projCache.set(key,fn);}
+      return fn;
+    }
+    function reprojectGeometry(geometry,from,to){
+      if(from===to||!geometry)return geometry;
+      const forward=projForward(from,to);
+      const pos=p=>{const r=forward([p[0],p[1]]);if(!Number.isFinite(r[0])||!Number.isFinite(r[1]))throw new Error(`נכשלה המרת קואורדינטות ${from}→${to}`);return r;};
+      const walk=c=>typeof c[0]==='number'?pos(c):c.map(walk);
+      if(geometry.type==='GeometryCollection')return {type:'GeometryCollection',geometries:(geometry.geometries||[]).map(g=>reprojectGeometry(g,from,to))};
+      return {type:geometry.type,coordinates:walk(geometry.coordinates)};
+    }
+    function transformExtentFrom4326(bbox,code,steps=8){
+      if(code==='EPSG:4326')return bbox.slice();
+      const forward=projForward('EPSG:4326',code),box=[Infinity,Infinity,-Infinity,-Infinity];
+      const add=(x,y)=>{const r=forward([x,y]);if(Number.isFinite(r[0])&&Number.isFinite(r[1])){box[0]=Math.min(box[0],r[0]);box[1]=Math.min(box[1],r[1]);box[2]=Math.max(box[2],r[0]);box[3]=Math.max(box[3],r[1]);}};
+      for(let i=0;i<=steps;i++){
+        const t=i/steps,x=bbox[0]+(bbox[2]-bbox[0])*t,y=bbox[1]+(bbox[3]-bbox[1])*t;
+        add(x,bbox[1]);add(x,bbox[3]);add(bbox[0],y);add(bbox[2],y);
+      }
+      if(!box.every(Number.isFinite))throw new Error(`לא ניתן להמיר את תחום הבדיקה ל-${code}.`);
+      return box;
+    }
+    // Strict cleaning before handing coordinates to WebAssembly (a malformed ring can trap the whole module).
+    // Coordinates are only normalised to XY and unclosed rings are closed (counted in report.closedRings). Anything that
+    // would require DROPPING data — a bad ring, hole, part or vertex — rejects the WHOLE geometry (null), so the engine
+    // never tests a different shape than the source. Callers must treat null as "could not be verified".
+    const isEmptyGeometry=g=>!g||(g.type==='GeometryCollection'?!(g.geometries||[]).length:!Array.isArray(g.coordinates)||!g.coordinates.length);
+    const cleanPos=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])?[p[0],p[1]]:null;
+    function cleanLine(c,min){const out=[];for(const p of c||[]){const q=cleanPos(p);if(!q)return null;out.push(q);}return out.length>=min?out:null;}
+    function cleanRing(c,report){
+      const out=cleanLine(c,3);if(!out)return null;
+      const a=out[0],b=out[out.length-1];
+      if(a[0]!==b[0]||a[1]!==b[1]){out.push([a[0],a[1]]);if(report)report.closedRings++;}
+      return out.length>=4?out:null;
+    }
+    function cleanPolygon(c,report){
+      if(!Array.isArray(c)||!c.length)return null;
+      const rings=[];for(const r of c){const ring=cleanRing(r,report);if(!ring)return null;rings.push(ring);}
+      return rings;
+    }
+    function cleanMulti(list,cleaner){
+      if(!Array.isArray(list)||!list.length)return null;
+      const out=[];for(const item of list){const q=cleaner(item);if(!q)return null;out.push(q);}
+      return out;
+    }
+    function cleanGeometry(g,report=null){
+      switch(g?.type){
+        case 'Point':{const p=cleanPos(g.coordinates);return p?{type:'Point',coordinates:p}:null;}
+        case 'MultiPoint':{const c=cleanMulti(g.coordinates,cleanPos);return c?{type:'MultiPoint',coordinates:c}:null;}
+        case 'LineString':{const l=cleanLine(g.coordinates,2);return l?{type:'LineString',coordinates:l}:null;}
+        case 'MultiLineString':{const c=cleanMulti(g.coordinates,l=>cleanLine(l,2));return c?{type:'MultiLineString',coordinates:c}:null;}
+        case 'Polygon':{const c=cleanPolygon(g.coordinates,report);return c?{type:'Polygon',coordinates:c}:null;}
+        case 'MultiPolygon':{const c=cleanMulti(g.coordinates,poly=>cleanPolygon(poly,report));return c?{type:'MultiPolygon',coordinates:c}:null;}
+        case 'GeometryCollection':{const c=cleanMulti(g.geometries,child=>cleanGeometry(child,report));return c?{type:'GeometryCollection',geometries:c}:null;}
+        default:return null;
+      }
+    }
+
+    // ── GEOS (WebAssembly) runtime + prepared-geometry intersection context ───
+    let geosRuntimePromise=null;
+    function loadGeosRuntime(){
+      return geosRuntimePromise??=(async()=>{
+        const [core,helpers]=await Promise.all([import(GEOS_URLS.core),import(GEOS_URLS.helpers)]);
+        const geos=await core.default();
+        return {geos,toGeos:helpers.geojsonToGeosGeom};
+      })().catch(error=>{geosRuntimePromise=null;throw error;});
+    }
+    // The input geometry is converted to GEOS and prepared ONCE per coordinate system, then reused for
+    // every candidate of every layer. Call dispose() when the whole run is over.
+    // issues() reports input geometries that could not be used (failed) or had to be repaired with GEOSMakeValid (repaired);
+    // filter() refuses to answer at all when no input geometry is usable, so "0 intersections" can never hide a failure.
+    // Uniform grid over the prepared input items: a candidate is only tested against the items whose extents share a
+    // cell with it (instead of every input item). Items spanning many cells go to a 'wide' list that is always checked.
+    function buildItemGrid(items,extent){
+      const n=items.length;if(n<=16)return null;
+      const side=Math.max(1,Math.min(256,Math.ceil(Math.sqrt(n)))),w=(extent[2]-extent[0])||1e-9,h=(extent[3]-extent[1])||1e-9,cw=w/side,ch=h/side;
+      const cells=new Array(side*side),wide=[],cl=(v,o,s)=>Math.max(0,Math.min(side-1,Math.floor((v-o)/s)));
+      const maxCells=Math.max(4,side*side/16);
+      for(const item of items){
+        const x0=cl(item.ext[0],extent[0],cw),x1=cl(item.ext[2],extent[0],cw),y0=cl(item.ext[1],extent[1],ch),y1=cl(item.ext[3],extent[1],ch);
+        if((x1-x0+1)*(y1-y0+1)>maxCells){wide.push(item);continue;}
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){(cells[y*side+x]??=[]).push(item);}
+      }
+      const stamp=new Map();let query=0;
+      return {query(ext){
+        const x0=cl(ext[0],extent[0],cw),x1=cl(ext[2],extent[0],cw),y0=cl(ext[1],extent[1],ch),y1=cl(ext[3],extent[1],ch);
+        const out=wide.slice();query++;
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const list=cells[y*side+x];if(!list)continue;for(const item of list){if(stamp.get(item)===query)continue;stamp.set(item,query);out.push(item);}}
+        return out;
+      }};
+    }
+    function createIntersectContext(runtime,inputFeatures){
+      const {geos,toGeos}=runtime,sets=new Map(),failed=new Set(),repaired=new Set(),report={closedRings:0};
+      const inputs=inputFeatures.map((feature,index)=>({feature,index})).filter(({feature})=>feature?.geometry&&!isEmptyGeometry(feature.geometry));
+      const geosFrom=(geometry,rep)=>{const clean=cleanGeometry(geometry,rep);if(!clean)return 0;try{return toGeos(clean,geos)||0;}catch{return 0;}};
+      function setFor(code){
+        let set=sets.get(code);if(set)return set;
+        set={items:[],extent:[Infinity,Infinity,-Infinity,-Infinity]};sets.set(code,set);
+        for(const {feature,index} of inputs){
+          let geometry;try{geometry=reprojectGeometry(feature.geometry,'EPSG:4326',code);}catch{failed.add(index);continue;}
+          const ext=geometryExtent(geometry);if(!ext){failed.add(index);continue;}
+          let ptr=0,prep=0;
+          try{
+            ptr=geosFrom(geometry,code==='EPSG:4326'?report:null);if(!ptr){failed.add(index);continue;}
+            if(geos.GEOSisValid(ptr)!==1){
+              const fixed=geos.GEOSMakeValid(ptr);geos.GEOSGeom_destroy(ptr);ptr=fixed||0;
+              if(!ptr){failed.add(index);continue;}
+              repaired.add(index);
+            }
+            prep=geos.GEOSPrepare(ptr);if(!prep){failed.add(index);continue;}
+            set.items.push({ext,ptr,prep});ptr=0;prep=0;            // ownership moved into the set
+            set.extent[0]=Math.min(set.extent[0],ext[0]);set.extent[1]=Math.min(set.extent[1],ext[1]);
+            set.extent[2]=Math.max(set.extent[2],ext[2]);set.extent[3]=Math.max(set.extent[3],ext[3]);
+          }finally{
+            if(prep)geos.GEOSPreparedGeom_destroy(prep);
+            if(ptr)geos.GEOSGeom_destroy(ptr);
+          }
+        }
+        set.grid=buildItemGrid(set.items,set.extent);
+        return set;
+      }
+      return {
+        prepare:setFor,
+        issues:()=>({total:inputs.length,failed:failed.size,usable:inputs.length-failed.size,repaired:repaired.size,closedRings:report.closedRings,
+          failedSample:[...failed].slice(0,5).map(i=>featureLabel(inputFeatures[i])),repairedSample:[...repaired].slice(0,5).map(i=>featureLabel(inputFeatures[i]))}),
+        // features: GeoJSON features already in coordinate system `code`; returns the ones that truly intersect.
+        async filter(features,code){
+          const set=setFor(code),hits=[];let errors=0,unverified=0,closedRings=0,repairedCandidates=0,sliceStart=performance.now();
+          if(!set.items.length)throw new Error('לא ניתן היה להמיר אף גאומטריית קלט לבדיקה, ולכן לא בוצעה בדיקת חיתוך.');
+          const rep={closedRings:0};
+          for(let i=0;i<features.length;i++){
+            if(performance.now()-sliceStart>25){await yieldToBrowser();sliceStart=performance.now();}
+            const feature=features[i];
+            if(!feature?.geometry||isEmptyGeometry(feature.geometry))continue;   // nothing to intersect
+            const ext=geometryExtent(feature.geometry);
+            if(!ext){unverified++;hits.push(feature);continue;}                  // unreadable coordinates → keep, flag
+            if(!boxesIntersect(ext,set.extent))continue;                         // stage 1: extent rejection
+            let ptr=0,hit=false;
+            try{                                                                  // stage 2: exact test on prepared input
+              for(const item of (set.grid?set.grid.query(ext):set.items)){
+                if(!boxesIntersect(ext,item.ext))continue;
+                if(!ptr){ptr=geosFrom(feature.geometry,rep);if(!ptr){unverified++;hit=true;break;}}   // cannot verify → keep, flag
+                let r=geos.GEOSPreparedIntersects(item.prep,ptr);
+                if(r===2){const fixed=geos.GEOSMakeValid(ptr);if(fixed){geos.GEOSGeom_destroy(ptr);ptr=fixed;repairedCandidates++;r=geos.GEOSPreparedIntersects(item.prep,ptr);}}
+                if(r===2){errors++;hit=true;break;}                              // unverifiable → keep, never silently drop
+                if(r===1){hit=true;break;}
+              }
+            }finally{if(ptr)geos.GEOSGeom_destroy(ptr);}
+            if(hit)hits.push(feature);
+          }
+          closedRings=rep.closedRings;
+          return {features:hits,errors,unverified,closedRings,repairedCandidates};
+        },
+        dispose(){
+          for(const set of sets.values())for(const item of set.items){
+            try{geos.GEOSPreparedGeom_destroy(item.prep);}catch{}    // prepared geometry first — it references the geometry
+            try{geos.GEOSGeom_destroy(item.ptr);}catch{}
+          }
+          sets.clear();
+        }
+      };
+    }
+    // Returns {features, failed}: a feature that cannot be reprojected is COUNTED, never silently dropped.
+    async function toWgs84(features,code){
+      if(code==='EPSG:4326')return {features,failed:0};
+      const out=[];let failed=0,sliceStart=performance.now();
+      for(const feature of features){
+        if(performance.now()-sliceStart>25){await yieldToBrowser();sliceStart=performance.now();}
+        try{out.push({...feature,geometry:reprojectGeometry(feature.geometry,code,'EPSG:4326')});}
+        catch(error){failed++;console.warn('ישות לא הומרה ל-WGS84:',featureLabel(feature),error);}
+      }
+      return {features:out,failed};
+    }
+    // Candidates are in coordinate system `code`; result is always WGS84 (what the rest of the page uses).
+    async function exactIntersectCandidates(candidates,code,spatialFilter,bbox4326){
+      const stats={fetched:candidates.length,errors:0,unverified:0,closedRings:0,reprojectFailed:0,repairedCandidates:0,skipped:0,engine:'geos'};
+      if(spatialFilter?.geos){
+        const r=await spatialFilter.geos.filter(candidates,code);
+        stats.errors=r.errors;stats.unverified=r.unverified;stats.closedRings=r.closedRings;stats.repairedCandidates=r.repairedCandidates;
+        const w=await toWgs84(r.features,code);stats.reprojectFailed=w.failed;
+        return {features:w.features,stats};
+      }
+      // Fallback when GEOS could not be loaded: extent pre-filter in the source CRS, then the original Turf predicate.
+      stats.engine='turf';
+      const extent=transformExtentFrom4326(bbox4326,code);
+      const near=candidates.filter(f=>{
+        if(!f?.geometry||isEmptyGeometry(f.geometry))return false;            // nothing to intersect
+        const e=geometryExtent(f.geometry);if(!e){stats.skipped++;return false;}   // unreadable coordinates: counted, reported below
+        return boxesIntersect(e,extent);
+      });
+      const w=await toWgs84(near,code);stats.reprojectFailed=w.failed;
+      const result=await exactFilterRemoteFeatures({type:'FeatureCollection',features:w.features},spatialFilter,bbox4326);
+      return {features:result.features,stats};
+    }
+
+    function describeIntersectStats(stats,flags={}){
+      const notes=[],n=v=>v.toLocaleString('he-IL');
+      if(flags.unverified)notes.push('השירות החזיר תשובה ריקה ולא ניתן היה לאמת את פירוש ה-BBOX.');
+      if(flags.incomplete)notes.push(flags.incomplete);
+      if(stats.errors)notes.push(`${n(stats.errors)} גאומטריות לא עברו אימות טופולוגי ונכללו בזהירות.`);
+      if(stats.unverified)notes.push(`${n(stats.unverified)} גאומטריות פגומות לא ניתנות לבדיקה נכללו בזהירות כחיתוך אפשרי.`);
+      if(stats.closedRings)notes.push(`${n(stats.closedRings)} טבעות פוליגון לא סגורות נסגרו אוטומטית.`);
+      if(stats.repairedCandidates)notes.push(`${n(stats.repairedCandidates)} גאומטריות לא תקינות בשכבת השירות תוקנו זמנית (MakeValid) לצורך הבדיקה בלבד; הישות המקורית מוצגת ללא שינוי.`);
+      if(stats.skipped)notes.push(`${n(stats.skipped)} ישויות בשכבת השירות עם קואורדינטות לא קריאות לא נבדקו.`);
+      if(stats.reprojectFailed)notes.push(`${n(stats.reprojectFailed)} ישויות חותכות לא הומרו ל-WGS84 ולכן אינן מוצגות.`);
+      if(stats.engine==='turf')notes.push('נעשה שימוש בבדיקת Turf האיטית (מנוע GEOS לא נטען).');
+      return notes.join(' ');
+    }
+
+    // ── WFS GetFeature: BBOX only, never combined with FILTER/CQL_FILTER ─────
+    const WFS_VARIANTS=[
+      {id:'wfs110-bbox4-json',version:'1.1.0',typeParam:'typeName', countParam:'maxFeatures',bboxCrs:false,json:true },
+      {id:'wfs110-bbox5-json',version:'1.1.0',typeParam:'typeName', countParam:'maxFeatures',bboxCrs:true, json:true },
+      {id:'wfs200-bbox5-json',version:'2.0.0',typeParam:'typeNames',countParam:'count',     bboxCrs:true, json:true },
+      {id:'wfs110-bbox4-gml', version:'1.1.0',typeParam:'typeName', countParam:'maxFeatures',bboxCrs:false,json:false}
+    ];
+    const wfsEndpointState=new Map();   // endpoint → {preferred, trusted:Set} — what worked for earlier layers of the same server
+    function wfsState(endpoint){let s=wfsEndpointState.get(endpoint);if(!s){s={preferred:null,trusted:new Set()};wfsEndpointState.set(endpoint,s);}return s;}
+    function pickWfsCrs(def){
+      const advertised=(def.crsList||[]).map(raw=>{try{return {raw,code:parseCrsName(raw)};}catch{return null;}}).filter(Boolean);
+      const has=code=>advertised.some(item=>item.code===code);
+      if(!advertised.length||has('EPSG:2039'))return {code:'EPSG:2039',srsName:'EPSG:2039',decimals:2};
+      if(has('EPSG:3857'))return {code:'EPSG:3857',srsName:'EPSG:3857',decimals:2};
+      if(advertised.some(item=>item.code==='EPSG:4326'))return {code:'EPSG:4326',srsName:'urn:ogc:def:crs:OGC:1.3:CRS84',decimals:7};
+      throw new Error('רישום השכבות לא מפרסם עבור שכבה זו מערכת צירים נתמכת (EPSG:2039 / 3857 / 4326).');
+    }
+    function buildWfsUrl(endpoint,def,variant,crs,extent,{propertyName=null,startIndex=0,limit=MAX_REMOTE_FEATURES+1}={}){
+      const url=new URL(endpoint),p=url.searchParams;
+      const bbox=extent.map(n=>Number(n.toFixed(crs.decimals))).join(',')+(variant.bboxCrs?`,${crs.srsName}`:'');
+      p.set('service','WFS');p.set('version',variant.version);p.set('request','GetFeature');
+      p.set(variant.typeParam,def.typeName);p.set('srsName',crs.srsName);p.set('bbox',bbox);
+      if(variant.json)p.set('outputFormat','application/json');   // GML attempt omits it → server default (GML)
+      p.set(variant.countParam,String(limit));
+      if(startIndex>0)p.set('startIndex',String(startIndex));
+      if(propertyName)p.set('propertyName',propertyName);
+      return url.toString();
+    }
+    async function wfsRequest(url,label){
+      await acquireSlot();
+      const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),WFS_ATTEMPT_TIMEOUT);
+      try{
+        const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json, application/geo+json, application/gml+xml, text/xml, */*;q=0.5'}});
+        const text=await response.text();
+        return {ok:response.ok,status:response.status,text};
+      }catch(error){
+        if(error.name==='AbortError'){const e=new Error(`${label}: פג הזמן הקצוב לתגובה (${WFS_ATTEMPT_TIMEOUT/1000} שניות).`);e.fatal=true;e.code='TIMEOUT';throw e;}
+        if(error instanceof TypeError){const e=new Error(`${label}: בקשת הרשת נכשלה. ייתכן שהשירות חסם CORS או שאינו זמין.`);e.fatal=true;e.code='NETWORK';throw e;}
+        throw error;
+      }finally{clearTimeout(timer);releaseSlot();}
+    }
+    // Many servers answer HTTP 200 with an XML exception body — look for it before anything else.
+    function wfsDetectException(text){
+      const head=text.slice(0,4000);
+      if(!WFS_EXCEPTION_RE.test(head))return '';
+      const m=head.match(/<(?:[\w.-]+:)?ExceptionText\b[^>]*>([\s\S]*?)<\/|<(?:[\w.-]+:)?ServiceException\b[^>]*>([\s\S]*?)<\//i);
+      const message=(m?.[1]||m?.[2]||'ExceptionReport').replace(/<!\[CDATA\[|\]\]>|<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+      return message.slice(0,240)||'ExceptionReport';
+    }
+    const wfsCount=v=>v!==undefined&&v!==null&&v!==''&&v!=='unknown'&&Number.isFinite(Number(v))?Number(v):null;
+    function parseGmlFeatures(text){
+      const doc=new DOMParser().parseFromString(text,'application/xml');
+      if(doc.querySelector('parsererror'))throw new Error('תשובת GML פגומה או קטועה (ייתכן שנחתכה באמצע ההורדה).');
+      const olFeatures=new ol.format.WFS().readFeatures(doc);          // raw coordinates; CRS is sniffed afterwards
+      const features=olFeatures.map(feature=>{
+        const geometryName=feature.getGeometryName(),properties={...feature.getProperties()};delete properties[geometryName];
+        const geometry=feature.getGeometry();
+        const out={type:'Feature',properties,geometry:geometry?geojsonFormat.writeGeometryObject(geometry):null};
+        if(feature.getId()!==undefined)out.id=feature.getId();return out;
+      });
+      const m=text.slice(0,4000).match(/\b(?:numberMatched|numberOfFeatures)="(\d+)"/);
+      const srs=text.slice(0,20000).match(/\bsrsName="([^"]+)"/);
+      return {features,numberMatched:m?Number(m[1]):null,declaredCrs:srs?srs[1]:null};
+    }
+    function parseWfsPayload(text){
+      const head=text.slice(0,4000);
+      if(head.trimStart().startsWith('{')){
+        let data;try{data=JSON.parse(text);}catch{throw new Error('תשובת JSON פגומה.');}
+        const problem=data.exceptions?.[0]?.text||data.exceptions?.[0]?.code||data.error?.message||(typeof data.error==='string'?data.error:'');
+        if(problem||data.exceptions||data.error)throw new Error(String(problem||'השירות החזיר שגיאה בפורמט JSON.'));
+        if(!Array.isArray(data.features))throw new Error('התשובה אינה GeoJSON FeatureCollection.');
+        return {features:data.features.filter(f=>f&&f.type==='Feature'),numberMatched:wfsCount(data.numberMatched??data.totalFeatures),declaredCrs:data.crs?.properties?.name||data.crs?.name||null};
+      }
+      if(/<\s*(?:[\w.-]+:)?FeatureCollection\b/i.test(head))return parseGmlFeatures(text);   // also covers servers that ignore outputFormat
+      throw new Error('התשובה אינה JSON או GML של WFS.');
+    }
+    const featureKey=f=>f.id!==undefined&&f.id!==null?`id:${f.id}`:`g:${JSON.stringify(f.properties||{})}|${(geometryExtent(f.geometry)||[]).join(',')}`;
+    function wfsLimitError(count){
+      const limit=MAX_REMOTE_FEATURES.toLocaleString('he-IL');
+      const error=new Error(`${count?`השירות מצא ${count.toLocaleString('he-IL')} ישויות`:`השירות החזיר יותר מ-${limit} ישויות`} – מעל מגבלת הסריקה (${limit}). צמצמו את תחום הקלט.`);
+      error.code='REMOTE_LIMIT';error.fatal=true;return error;
+    }
+    async function wfsSchemaInfo(def,endpoint){
+      if(def.schemaInfo)return def.schemaInfo;
+      const info={geometryField:def.geometryField||null,fields:[]};
+      try{
+        const url=new URL(endpoint);
+        url.searchParams.set('service','WFS');url.searchParams.set('version','2.0.0');url.searchParams.set('request','DescribeFeatureType');url.searchParams.set('typeNames',def.typeName);
+        const res=await wfsRequest(url.toString(),`${def.providerName} · ${def.name} (סכמה)`);
+        if(res.ok&&!wfsDetectException(res.text)){
+          const xml=new DOMParser().parseFromString(res.text,'application/xml');
+          if(!xml.querySelector('parsererror')){
+            for(const element of xml.getElementsByTagNameNS('http://www.w3.org/2001/XMLSchema','element')){
+              const name=element.getAttribute('name')||'',type=element.getAttribute('type')||'';
+              if(!name||name.toLowerCase()==='boundedby'||element.parentElement?.localName!=='sequence')continue;
+              if(/gml:.*(?:Geometry|Point|Curve|Surface|Polygon|LineString|Multi)/i.test(type)||/AbstractGeometry/i.test(element.getAttribute('ref')||''))info.geometryField??=name;
+              else info.fields.push(name);
+            }
+          }
+        }
+      }catch(error){console.warn('DescribeFeatureType failed:',def.typeName,error);}
+      def.schemaInfo=info;return info;
+    }
+    function wfsPropertyName(info){
+      if(!WFS_SLIM_PROPERTIES||!info?.geometryField)return null;
+      const keep=info.fields.filter(name=>DISPLAY_FIELD_RE.test(name));
+      return keep.length?[info.geometryField,...keep].join(','):null;
+    }
+    async function wfsFetchPage(def,endpoint,variant,crs,extent,label,options){
+      const res=await wfsRequest(buildWfsUrl(endpoint,def,variant,crs,extent,options),label);
+      const exception=wfsDetectException(res.text);
+      if(exception)throw new Error(`ExceptionReport: ${exception}`);
+      if(!res.ok)throw new Error(`HTTP ${res.status}`);
+      return parseWfsPayload(res.text);
+    }
+    // Returns {features, crs, variant, numberMatched, unverified} with features in the CRS the server really used.
+    async function fetchWfsFeatures(def,endpoint,crs,bbox4326,{propertyName=null}={}){
+      const label=`${def.providerName} · ${def.name}`,extent=transformExtentFrom4326(bbox4326,crs.code),state=wfsState(endpoint);
+      const preferred=WFS_VARIANTS.find(v=>v.id===state.preferred);
+      const order=preferred?[preferred,...WFS_VARIANTS.filter(v=>v!==preferred)]:WFS_VARIANTS;
+      const failures=[];let unverifiedEmpty=null;
+      for(const variant of order){
+        try{
+          const payload=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName});
+          const sniff=resolveResponseCrs(payload.features,payload.declaredCrs,crs.code);
+          const fix=list=>{if(sniff.swap)for(const f of list)swapGeometryXY(f.geometry);};
+          fix(payload.features);
+          const all=payload.features,matched=payload.numberMatched;
+          if(matched!==null&&matched>MAX_REMOTE_FEATURES)throw wfsLimitError(matched);
+          if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(null);
+          // BBOX sanity: a server that misread the BBOX (wrong CRS/axis) returns mostly features outside it. A few stray features are
+          // harmless — the exact GEOS test removes them — so only a clear majority outside counts as 'misread'.
+          const box=transformExtentFrom4326(bbox4326,sniff.code),tol=Math.max(box[2]-box[0],box[3]-box[1])*0.02;
+          const padded=[box[0]-tol,box[1]-tol,box[2]+tol,box[3]+tol];
+          let total=0,outside=0;
+          for(const f of all){const e=geometryExtent(f.geometry);if(!e)continue;total++;if(!boxesIntersect(e,padded))outside++;}
+          if(total&&outside/total>0.5){const e=new Error('השרת התעלם מה-BBOX או פירש אותו במערכת צירים אחרת.');e.code='BBOX_IGNORED';throw e;}
+          // A 4-coordinate BBOX has no CRS of its own, so servers disagree on its meaning. An empty answer from a
+          // variant that has never produced data on this server is therefore re-checked with an explicit-CRS BBOX.
+          if(all.length===0&&!variant.bboxCrs&&!state.trusted.has(variant.id)){unverifiedEmpty=variant;continue;}
+          if(matched!==null&&all.length>0&&all.length<matched){          // server capped the page → page through the rest
+            const seen=new Set(all.map(featureKey)),pageSize=all.length;
+            for(let start=all.length;all.length<matched;start=all.length){
+              const page=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName,startIndex:start,limit:pageSize});
+              fix(page.features);let added=0;
+              for(const f of page.features){const key=featureKey(f);if(seen.has(key))continue;seen.add(key);all.push(f);added++;}
+              if(!added)break;
+              if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(matched);
+            }
+            if(all.length<matched){const e=new Error(`טעינת השכבה לא הושלמה (${all.length} מתוך ${matched} ישויות).`);e.fatal=true;throw e;}
+          }
+          // Completeness. With a total count we page until it is reached (above). Without one a server may have silently capped
+          // the page, so ask for the next page: more features → keep going; empty page → complete; the same page again
+          // (startIndex ignored) or an error → completeness cannot be verified and the user is warned.
+          let incomplete='';
+          if(matched===null&&all.length>0){
+            const seen=new Set(all.map(featureKey));let probeFailed=false,start=all.length;
+            for(let pages=0;;pages++){
+              let page=null;
+              try{page=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName,startIndex:start,limit:Math.max(all.length,1)});}
+              catch(error){if(error.fatal)throw error;probeFailed=true;break;}
+              fix(page.features);
+              if(!page.features.length)break;                                   // genuine end of data
+              let added=0;for(const f of page.features){const key=featureKey(f);if(seen.has(key))continue;seen.add(key);all.push(f);added++;}
+              if(!added){probeFailed=true;break;}                               // server repeats the same page: startIndex unsupported
+              if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(null);
+              start=all.length;
+            }
+            if(probeFailed)incomplete=`השרת לא דיווח על מספר הישויות הכולל ואינו תומך בדפדוף, ולכן לא ניתן לאמת שהתקבלו כל ${all.length.toLocaleString('he-IL')} הישויות. ייתכן שהתוצאות חלקיות.`;
+          }
+          if(all.length>0)state.trusted.add(variant.id);
+          if(all.length>0||variant.bboxCrs)state.preferred=variant.id;
+          return {features:all,crs:sniff.code,variant:variant.id,numberMatched:matched,unverified:false,incomplete};
+        }catch(error){
+          if(error.fatal)throw error;
+          failures.push(`${variant.id}: ${error.message||error}`);
+          console.warn('WFS attempt failed:',def.typeName,variant.id,error);
+        }
+      }
+      if(unverifiedEmpty)return {features:[],crs:crs.code,variant:unverifiedEmpty.id,numberMatched:0,unverified:true,incomplete:''};
+      const failure=new Error(`כל ניסיונות ה-WFS נכשלו. ${failures.join(' | ')}`);
+      failure.propertyRelated=!!propertyName&&failures.some(text=>/propert|attribut|column|field/i.test(text));
+      throw failure;
+    }
+    async function queryWfs(def,bbox,spatialFilter){
+      const endpoint=def.endpoint;if(!endpoint)throw new Error('כתובת שירות ה-WFS חסרה ברישום השכבות.');
+      const started=performance.now(),crs=pickWfsCrs(def);
+      const propertyName=WFS_SLIM_PROPERTIES?wfsPropertyName(await wfsSchemaInfo(def,endpoint)):null;
+      let fetched;
+      try{fetched=await fetchWfsFeatures(def,endpoint,crs,bbox,{propertyName});}
+      catch(error){
+        if(!error.propertyRelated)throw error;                           // only when the server complained about properties — otherwise a retry is pure waste
+        fetched=await fetchWfsFeatures(def,endpoint,crs,bbox,{propertyName:null});
+      }
+      const outcome=await exactIntersectCandidates(fetched.features,fetched.crs,spatialFilter,bbox);
+      const queryNote=describeIntersectStats(outcome.stats,{unverified:fetched.unverified,incomplete:fetched.incomplete});
+      const fc={type:'FeatureCollection',features:outcome.features,queryMode:`bbox-${outcome.stats.engine}`,queryNote};
+      console.debug(`[TerraCheck] ${def.name}: ${fetched.variant}, ${fetched.crs}, ${fetched.features.length} candidates → ${outcome.features.length} intersecting (${outcome.stats.engine}, ${Math.round(performance.now()-started)} ms)`);
+      return fc;
+    }
+
+    async function exactFilterRemoteFeatures(fc,filter,bboxLimit=null){
+      const local=(filter?.features||[]).filter(feature=>feature?.geometry);
+      if(filter&&!local.length)throw new Error('בשכבת הסינון לא נמצאו גאומטריות תקינות.');
+      const operation=filter?(filter.originalOperation||filter.operation):null;
+      const predicates={intersects:turf.booleanIntersects,contains:turf.booleanContains,within:turf.booleanWithin,overlap:turf.booleanOverlap,touches:turf.booleanTouches,crosses:turf.booleanCrosses,disjoint:turf.booleanDisjoint,equals:turf.booleanEqual};
+      const predicate=filter?predicates[operation==='intersection'||operation==='difference'||operation==='union'?'intersects':operation]:null;
+      if(filter&&typeof predicate!=='function')throw new Error(`לא ניתן לאמת מקומית את פעולת הסינון ${operation}.`);
+      const localBoxes=local.map(feature=>bboxOf(feature));
+      const features=[];let predicateErrors=0,scanned=0,sliceStart=performance.now();
+      for(const remote of fc.features){
+        if(!remote?.geometry)continue;
+        if(++scanned%25===0&&performance.now()-sliceStart>30){await yieldToBrowser();sliceStart=performance.now();}const remoteBox=bboxOf(remote);if(!remoteBox)continue;
+        if(bboxLimit&&!boxesIntersect(remoteBox,bboxLimit))continue;
+        if(!filter){features.push(remote);continue;}
+        let matched=false;
+        for(let i=0;i<local.length;i++){
+          const localBox=localBoxes[i];
+          if(localBox&&!boxesIntersect(remoteBox,localBox)){
+            if(operation==='disjoint'){matched=true;break;}
+            continue;
+          }
+          try{
+            if(filter.remoteIsSource?predicate(remote,local[i]):predicate(local[i],remote)){matched=true;break;}
+          }catch(error){predicateErrors++;console.warn('Local spatial predicate failed:',operation,error);}
+        }
+        if(matched)features.push(remote);
+      }
+      if(predicateErrors)throw new Error(`בדיקת החיתוך נכשלה עבור ${predicateErrors.toLocaleString('he-IL')} זוגות גאומטריות. בדקו את תקינות שכבת הקלט.`);
+      return {type:'FeatureCollection',features};
+    }
+    function arcgisQueryUrl(layerUrl,params){const url=new URL(`${layerUrl}/query`);Object.entries(params).forEach(([key,value])=>url.searchParams.set(key,typeof value==='string'?value:JSON.stringify(value)));return url.toString();}
+    async function fetchArcgisChunk(layerUrl,ids,baseParams){
+      const params={...baseParams,objectIds:ids.join(','),outFields:'*',returnGeometry:'true',outSR:'4326',geometryPrecision:'6',f:'geojson'};
+      try{
+        let data;
+        try{
+          data=await fetchJson(arcgisQueryUrl(layerUrl,params),'שאילתת ArcGIS');
+          if(!Array.isArray(data.features))throw new Error('תשובת GeoJSON של שירות ArcGIS אינה כוללת מערך ישויות.');
+        }catch(geoJsonError){
+          const jsonParams={...params,f:'json'};
+          const esri=await fetchJson(arcgisQueryUrl(layerUrl,jsonParams),'שאילתת ArcGIS בפורמט JSON');
+          if(!Array.isArray(esri.features))throw geoJsonError;
+          if(esri.exceededTransferLimit&&ids.length>1){const middle=Math.ceil(ids.length/2);return [...await fetchArcgisChunk(layerUrl,ids.slice(0,middle),baseParams),...await fetchArcgisChunk(layerUrl,ids.slice(middle),baseParams)];}
+          if(esri.exceededTransferLimit)throw new Error('ישות יחידה חורגת ממגבלת השירות.');
+          const spatialRef=esri.spatialReference||esri.features.find(feature=>feature.geometry?.spatialReference)?.geometry?.spatialReference||null;
+          let sourceCrs='EPSG:4326';
+          if(spatialRef){
+            const wkid=Number(spatialRef.latestWkid||spatialRef.wkid);
+            if(wkid===102100||wkid===102113||wkid===900913)sourceCrs='EPSG:3857';
+            else if(Number.isFinite(wkid))sourceCrs=parseCrsName(`EPSG:${wkid}`);
+            else throw new Error('תשובת ArcGIS בפורמט EsriJSON לא פרסמה WKID מוכר.');
+          }
+          const features=esriJsonFormat.readFeatures(esri,{dataProjection:sourceCrs,featureProjection:'EPSG:4326'});
+          const converted=geojsonFormat.writeFeaturesObject(features,{dataProjection:'EPSG:4326',featureProjection:'EPSG:4326'});
+          assertWgs84Range(converted,'תשובת ArcGIS');
+          return converted.features;
+        }
+        if(data.exceededTransferLimit&&ids.length>1){const middle=Math.ceil(ids.length/2);return [...await fetchArcgisChunk(layerUrl,ids.slice(0,middle),baseParams),...await fetchArcgisChunk(layerUrl,ids.slice(middle),baseParams)];}
+        if(data.exceededTransferLimit)throw new Error('ישות יחידה חורגת ממגבלת השירות.');
+        return normalizeRemoteGeoJSON(data,'EPSG:4326').features;
+      }catch(error){if(ids.length>1&&/transfer|limit|מגבלת/i.test(error.message||'')){const middle=Math.ceil(ids.length/2);return [...await fetchArcgisChunk(layerUrl,ids.slice(0,middle),baseParams),...await fetchArcgisChunk(layerUrl,ids.slice(middle),baseParams)];}throw error;}
+    }
+    async function queryArcgis(def,bbox){
+      const metadataUrl=new URL(def.url);metadataUrl.searchParams.set('f','pjson');
+      const idsPromise=fetchJson(arcgisQueryUrl(def.url,{where:'1=1',geometry:JSON.stringify({xmin:bbox[0],ymin:bbox[1],xmax:bbox[2],ymax:bbox[3],spatialReference:{wkid:4326}}),geometryType:'esriGeometryEnvelope',spatialRel:'esriSpatialRelIntersects',inSR:'4326',returnIdsOnly:'true',returnGeometry:'false',f:'json'}),`איתור מזהי ישויות · ${def.name}`);
+      idsPromise.catch(()=>{});
+      const metadata=def.metaCache||(def.metaCache=await fetchJson(metadataUrl.toString(),`מטא־נתוני השכבה · ${def.name}`));
+      if(metadata.error)throw new Error(metadata.error.message||'לא ניתן לקרוא את פרטי השכבה.');
+      if(metadata.type==='Table'||!metadata.geometryType)throw new Error('השכבה שנבחרה אינה שכבה גאומטרית הניתנת לניתוח.');
+      const geometry={xmin:bbox[0],ymin:bbox[1],xmax:bbox[2],ymax:bbox[3],spatialReference:{wkid:4326}};
+      const baseParams={where:'1=1',geometry:JSON.stringify(geometry),geometryType:'esriGeometryEnvelope',spatialRel:'esriSpatialRelIntersects',inSR:'4326'};
+      const idsData=await idsPromise;
+      const ids=idsData.objectIds||[];
+      if(!Array.isArray(ids))throw new Error('תשובת השירות לא כללה רשימת objectIds.');
+      if(idsData.exceededTransferLimit)throw new Error('רשימת מזהי הישויות נחתכה על ידי השרת; לא ניתן להבטיח שלמות. יש להתקרב במפה ולנסות שוב.');
+      if(!ids.length)return {type:'FeatureCollection',features:[]};
+      if(ids.length>MAX_REMOTE_FEATURES)throw new Error(`נמצאו ${ids.length.toLocaleString('he-IL')} ישויות – מעל מגבלת הטעינה (${MAX_REMOTE_FEATURES.toLocaleString('he-IL')}). יש להתקרב במפה ולנסות שוב.`);
+      const pageSize=Math.max(1,Math.min(Number(metadata.maxRecordCount)||1000,500));
+      const chunks=[];
+      for(let i=0;i<ids.length;i+=pageSize)chunks.push(ids.slice(i,i+pageSize));
+      // ArcGIS pages are independent because objectIds are already known; fetch up to
+      // four pages concurrently per selected layer while preserving their source order.
+      const pages=await mapConcurrent(chunks,6,chunk=>fetchArcgisChunk(def.url,chunk,baseParams));
+      const features=pages.flat(),fc={type:'FeatureCollection',features};
+      if(features.length<ids.length)fc.incomplete=`השירות החזיר ${features.length.toLocaleString('he-IL')} מתוך ${ids.length.toLocaleString('he-IL')} ישויות – התוצאות חלקיות.`;
+      return fc;
+    }
+    function remoteDefinitionFor(key,item=null){
+      const lookup=item?.serviceKey||key;
+      return registry.defs.get(lookup)||null;
+    }
+    const queryCache=new Map();
+    // Resolves one catalog layer against the input geometry. Returns {item,note}: `item` is the map layer that holds the
+    // intersecting features, or null when the layer simply has no intersection (that is a result, not an error).
+    async function resolveLayerForAnalysis(key,bbox,spatialFilter=null,{silent=false}={}){
+      const def=remoteDefinitionFor(key,layers.get(key));
+      if(!def)throw new Error('השכבה שנבחרה אינה קיימת בקטלוג השירותים.');
+      const cached=[...layers.values()].find(item=>item.serviceKey===def.key);
+      const signature=spatialFilter?spatialFilterSignature(spatialFilter):`bbox:${bbox.join(',')}`;
+      if(cached&&cached.querySignature===signature&&bboxCovers(cached.loadedBbox,bbox))return {item:cached,note:cached.queryNote||''};
+      if(!silent)toast(`טוען ${def.name}…`,1800);
+      const cacheKey=`${def.key}|${signature}`;let fc=queryCache.get(cacheKey);
+      if(!fc){
+        if(def.protocol==='wfs')fc=await queryWfs(def,bbox,spatialFilter);
+        else{
+          const raw=await queryArcgis(def,bbox);
+          const outcome=await exactIntersectCandidates(raw.features,'EPSG:4326',spatialFilter,bbox);
+          fc={type:'FeatureCollection',features:outcome.features,queryMode:`bbox-${outcome.stats.engine}`,queryNote:describeIntersectStats(outcome.stats,{incomplete:raw.incomplete})};
+        }
+        queryCache.set(cacheKey,fc);if(queryCache.size>40)queryCache.delete(queryCache.keys().next().value);
+      }
+      if(!fc.features.length)return {item:null,note:fc.queryNote||''};
+      if(fc.queryNote&&!silent)toast(fc.queryNote,4500);
+      const metadata={loadedBbox:bbox.slice(),querySignature:signature,serviceKey:def.key,provider:def.provider,queryMode:fc.queryMode||'bbox-geos',queryNote:fc.queryNote||''};
+      if(cached){replaceLayerData(cached,fc,metadata);return {item:cached,note:fc.queryNote||''};}
+      return {item:addGeoJSONLayer(fc,def.name,'REFERENCE',metadata),note:fc.queryNote||''};
+    }
+
+    // שרטוט: כל שרטוט חדש מחליף את שכבת הקלט הקודמת.
+    function ensureDrawingLayer(){
+      if(drawingLayerItem&&layers.has(drawingLayerItem.id))return drawingLayerItem;
+      const id=`layer-${++layerSerial}`,color=PALETTE[(layers.size)%PALETTE.length];
+      const vectorLayer=new ol.layer.Vector({source:drawingSource,style:layerStyle(color),visible:true});
+      vectorLayer.set('qaLayerId',id);vectorLayer.setZIndex(30);map.addLayer(vectorLayer);
+      drawingLayerItem={id,name:'שרטוט',kind:'DRAWING',color,geojson:{type:'FeatureCollection',features:[]},source:drawingSource,layer:vectorLayer};
+      layers.set(id,drawingLayerItem);lastLocalLayerId=id;refreshLayerUI(id);return drawingLayerItem;
+    }
+    function syncDrawingLayer(){
+      if(!drawingLayerItem||!layers.has(drawingLayerItem.id))return;
+      const features=drawingSource.getFeatures();
+      const collection=geojsonFormat.writeFeaturesObject(features,{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857',rightHanded:true});
+      drawingLayerItem.geojson={type:'FeatureCollection',features:(collection.features||[]).map((feature,index)=>{
+        const sourceFeature=features[index],id=String(sourceFeature?.getId()||`${drawingLayerItem.id}-feature-${index+1}`);
+        return {...feature,id,properties:{...(feature.properties||{}),_qaId:id}};
+      })};
+      refreshLayerUI(drawingLayerItem.id);
+    }
+    function stopDrawing(sync=true){
+      if(drawInteraction){map.removeInteraction(drawInteraction);drawInteraction=null;}
+      $('toggleDrawing').textContent='התחלת שרטוט';$('toggleDrawing').classList.remove('primary');$('drawType').disabled=false;
+      if(sync)syncDrawingLayer();
+    }
+    function startDrawing(){
+      clearActiveInputLayer();
+      const item=ensureDrawingLayer(),selected=$('drawType').value;
+      const options=selected==='Rectangle'?{type:'Circle',geometryFunction:ol.interaction.Draw.createBox()}:selected==='Circle'?{type:'Circle',geometryFunction:ol.interaction.Draw.createRegularPolygon(64)}:{type:selected};
+      drawInteraction=new ol.interaction.Draw({source:drawingSource,...options});
+      drawInteraction.on('drawend',event=>{
+        const feature=event.feature,id=`${item.id}-feature-${++drawFeatureSerial}`;feature.setId(id);feature.set('_qaId',id);
+        requestAnimationFrame(()=>stopDrawing(true));
+      });
+      map.addInteraction(drawInteraction);$('toggleDrawing').textContent='סיום';$('toggleDrawing').classList.add('primary');$('drawType').disabled=true;
+      toast('שרטטו במפה. לחיצה כפולה מסיימת קו או פוליגון.');
+    }
+    $('toggleDrawing').addEventListener('click',()=>{if(drawInteraction)stopDrawing(true);else startDrawing();});
+    $('exportDrawing').addEventListener('click',()=>{
+      const item=layers.get(lastLocalLayerId);if(!item||item.kind!=='DRAWING'||!item.geojson.features.length)return;
+      const blob=new Blob([JSON.stringify(item.geojson,null,2)],{type:'application/geo+json'}),url=URL.createObjectURL(blob),anchor=document.createElement('a');
+      anchor.href=url;anchor.download='drawing.geojson';document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    });
+
+    function bboxOf(feature){try{const bbox=turf.bbox(feature);return bbox.every(Number.isFinite)?bbox:null;}catch{return null;}}
+    function boxesIntersect(a,b){return !!a&&!!b&&a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];}
+    function findOlFeature(item,id){return item?.source.getFeatureById(id)||item?.source.getFeatures().find(feature=>String(feature.getId())===String(id));}
+    function addHighlight(feature){if(!feature)return null;const clone=feature.clone();clone.setId(undefined);highlightSource.addFeature(clone);return clone;}
+    function showFeaturePopup(feature,coordinate){
+      if(!feature)return;
+      highlightSource.clear();addHighlight(feature);selectedIntersectionFeature=feature;
+      const properties=feature.getProperties();delete properties.geometry;
+      const entries=Object.entries(properties).filter(([key,value])=>!key.startsWith('_')&&value!==null&&value!==undefined&&String(value)!=='').slice(0,14);
+      $('popupTitle').textContent=featureLabel({properties},'ישות');
+      $('popupBody').innerHTML=entries.length?entries.map(([key,value])=>`<div class="popup-field"><span>${esc(key)}</span><span>${esc(typeof value==='object'?JSON.stringify(value):value)}</span></div>`).join(''):'<div class="no-results">אין מאפיינים להצגה</div>';
+      $('featurePopup').classList.add('show');popupOverlay.setPosition(coordinate);
+    }
+    function clearSelection(){highlightSource.clear();popupOverlay.setPosition(undefined);$('featurePopup').classList.remove('show');selectedIntersectionFeature=null;}
+    $('clearSelection').addEventListener('click',clearSelection);
+    $('popupClose').addEventListener('click',clearSelection);
+    map.on('singleclick',event=>{
+      let found=null;
+      map.forEachFeatureAtPixel(event.pixel,(feature,layer)=>{
+        if(layer?.get('intersectionResult')){found=feature;return true;}
+        return false;
+      },{hitTolerance:6});
+      if(found)showFeaturePopup(found,event.coordinate);
+    });
+    function zoomToIntersectionResults(items){
+      const extent=ol.extent.createEmpty();
+      for(const item of items)if(item?.source?.getFeatures().length)ol.extent.extend(extent,item.source.getExtent());
+      if(!ol.extent.isEmpty(extent)&&extent.every(Number.isFinite))map.getView().fit(extent,{padding:viewFitPadding(90,70),duration:500,maxZoom:17});
+    }
+    function renderIntersectionResults(items,errors=[],progress=null,notes=[]){
+      const total=items.reduce((sum,item)=>sum+item.geojson.features.length,0);
+      const report=$('intersectionReport');
+      const running=!!progress&&progress.done<progress.total;
+      const aborted=!!progress?.aborted;
+      const progressLine=progress?`<div class="intersection-summary">${aborted?'הבדיקה לא הושלמה':running?`בודק… ${progress.done}/${progress.total} שכבות`:`הסתיימה בדיקת ${progress.total} שכבות`}</div>`:'';
+      const tail=[...errors,...notes].map(text=>`<div class="no-results">${esc(text)}</div>`).join('');
+      if(!total){
+        const caveat=aborted?'לא ניתן לקבוע שאין חיתוכים: הבדיקה לא הושלמה.':(errors.length||notes.length?'לא נמצאו חיתוכים בשכבות שנבדקו, אך קיימות שגיאות או אזהרות להלן – ייתכן שהבדיקה אינה מלאה.':'לא נמצאו חיתוכים.');
+        report.innerHTML=progressLine+(running?'':`<div class="no-results">${caveat}</div>`)+tail;
+        return;
+      }
+      intersectionRecords=[];
+      let html=progressLine+`<div class="intersection-summary">${total.toLocaleString('he-IL')} ישויות חותכות נמצאו ב-${items.length} שכבות${errors.length?` · ${errors.length} שגיאות`:''}</div>`;
+      // Results grouped by provider (registry order), then by layer; the input layer card is rendered separately above.
+      const groups=new Map();
+      for(const item of items){
+        const def=remoteDefinitionFor(item.serviceKey,item);
+        const pid=def?.provider||'other';
+        if(!groups.has(pid))groups.set(pid,{name:def?.providerName||'שכבות נוספות',items:[],rank:def?registry.order.indexOf(def.key):Infinity});
+        const group=groups.get(pid);group.items.push({item,def});group.rank=Math.min(group.rank,def?registry.order.indexOf(def.key):Infinity);
+      }
+      const perLayerLimit=40;
+      for(const group of [...groups.values()].sort((a,b)=>a.rank-b.rank)){
+        const groupCount=group.items.reduce((sum,entry)=>sum+entry.item.geojson.features.length,0);
+        html+=`<section class="result-provider"><div class="result-provider-head"><span>${esc(group.name)}</span><small>${groupCount.toLocaleString('he-IL')}</small></div>`;
+        for(const {item,def} of group.items){
+          html+=`<div class="result-layer-head"><i style="--legend-color:${esc(item.color)}"></i><span title="${esc(def?.serviceName||'')}">${esc(item.name)}</span><small>${item.geojson.features.length.toLocaleString('he-IL')}</small></div>`;
+          let shown=0;
+          for(const feature of item.geojson.features){
+            const id=feature.properties?._qaId||feature.id,index=intersectionRecords.length;
+            intersectionRecords.push({layerId:item.id,featureId:id,label:featureLabel(feature),layerName:item.name});
+            if(shown<perLayerLimit){shown++;html+=`<button class="intersection-row" type="button" data-intersection-record="${index}"><span>${esc(intersectionRecords[index].label)}</span></button>`;}
+          }
+          const more=item.geojson.features.length-shown;
+          if(more>0)html+=`<div class="result-more">ועוד ${more.toLocaleString('he-IL')} ישויות – ניתן לבחור אותן ישירות במפה.</div>`;
+        }
+        html+='</section>';
+      }
+      report.innerHTML=html+tail;$('clearSelection').disabled=false;
+    }
+    $('intersectionReport').addEventListener('click',event=>{
+      const button=event.target.closest('[data-intersection-record]');if(!button)return;
+      const record=intersectionRecords[Number(button.dataset.intersectionRecord)];if(!record)return;
+      const item=layers.get(record.layerId),feature=findOlFeature(item,record.featureId);if(!feature?.getGeometry())return;
+      const extent=feature.getGeometry().getExtent();map.getView().fit(extent,{padding:viewFitPadding(110,90),duration:380,maxZoom:19});
+      const coordinate=ol.extent.getCenter(extent);showFeaturePopup(feature,coordinate);
+    });
+    // Worker pool: at most LAYER_CONCURRENCY layers are in flight; each finished layer is reported immediately
+    // through onLayerComplete(def, intersectingFeatures, item, index, note) so the UI never waits for the slowest server.
+    async function runIntersectionChecks({keys,bbox,spatialFilter,onLayerComplete,onLayerError,onProgress}){
+      const summary={hits:0,empty:0,failed:0};let done=0;
+      await settledConcurrent(keys,Math.min(keys.length,LAYER_CONCURRENCY),async(key,index)=>{
+        const def=remoteDefinitionFor(key);
+        try{
+          if(!def)throw new Error('השכבה אינה קיימת בקטלוג.');
+          const {item,note}=await resolveLayerForAnalysis(def.key,bbox,spatialFilter,{silent:true});
+          if(item)summary.hits++;else summary.empty++;
+          onLayerComplete?.(def,item?item.geojson.features:[],item,index,note);
+        }catch(error){
+          summary.failed++;
+          try{onLayerError?.(def||{name:key},error,index);}catch(callbackError){console.error(callbackError);}
+        }finally{
+          done++;
+          try{onProgress?.(done,keys.length,summary);}catch(callbackError){console.error(callbackError);}
+        }
+      });
+      return summary;
+    }
+    $('applyIntersects').addEventListener('click',async()=>{
+      const active=layers.get(lastLocalLayerId);
+      if(!active||!isCheckableLayer(active)){toast('יש לשרטט או להעלות קובץ תחילה.');return;}
+      if(!active.geojson.features.some(feature=>feature.geometry)){toast('לא נמצאו גאומטריות בשכבת הקלט.');return;}
+      const chosen=[...selectedKeys].filter(key=>registry.defs.has(key));
+      if(!chosen.length){toast('יש לבחור לפחות שכבת שירות אחת.');return;}
+      const button=$('applyIntersects');setBusy(button,true,'טוען…');
+      clearIntersectionResults(true);
+      const spatialFilter={features:active.geojson.features,operation:'Intersects',originalOperation:'intersects',remoteIsSource:false,geos:null};
+      const loaded=[],errors=[],notes=[];let progress={done:0,total:chosen.length},summary=null,aborted=false;
+      const inputWarnings=()=>{
+        const i=spatialFilter.geos?.issues(),out=[];if(!i)return out;
+        if(i.failed)out.push(`אזהרה · קלט: ${i.failed.toLocaleString('he-IL')} מתוך ${i.total.toLocaleString('he-IL')} גאומטריות קלט לא ניתנו להמרה ולא נבדקו – התוצאה חלקית (למשל: ${i.failedSample.join(', ')}).`);
+        if(i.repaired)out.push(`אזהרה · קלט: ${i.repaired.toLocaleString('he-IL')} גאומטריות קלט לא תקינות תוקנו אוטומטית (MakeValid) לצורך הבדיקה בלבד; הצורה שנבדקה עשויה להיות שונה מהמקור (למשל: ${i.repairedSample.join(', ')}). מומלץ להריץ בדיקת תקינות ולתקן במקור.`);
+        if(i.closedRings)out.push(`הערה · קלט: ${i.closedRings.toLocaleString('he-IL')} טבעות פוליגון לא סגורות נסגרו אוטומטית.`);
+        return out;
+      };
+      const refresh=()=>renderIntersectionResults(loaded,errors,progress,[...inputWarnings(),...notes]);
+      try{
+        const bbox=featureCollectionBbox(active);
+        // No feature geometry is downloaded before this point. The input is converted to GEOS and prepared once here.
+        let geosRuntime=null;
+        try{geosRuntime=await loadGeosRuntime();}
+        catch(error){console.warn('GEOS unavailable, using Turf fallback:',error);toast('מנוע GEOS לא נטען – הבדיקה תבוצע באמצעות Turf ותהיה איטית יותר.',5000);}
+        if(geosRuntime){
+          spatialFilter.geos=createIntersectContext(geosRuntime,active.geojson.features);
+          spatialFilter.geos.prepare('EPSG:4326');
+          const issue=spatialFilter.geos.issues();
+          if(!issue.usable)throw new Error(`אף אחת מ-${issue.total.toLocaleString('he-IL')} גאומטריות הקלט לא ניתנה להמרה לבדיקה (גאומטריה פגומה או מערכת צירים שגויה). לא בוצעה בדיקה.`);
+        }
+        toast(`בודק ${chosen.length.toLocaleString('he-IL')} שכבות (${Math.min(LAYER_CONCURRENCY,chosen.length)} במקביל)…`,2200);
+        refresh();
+        summary=await runIntersectionChecks({
+          keys:chosen,bbox,spatialFilter,
+          onLayerComplete:(def,features,item,index,note)=>{
+            if(note)notes.push(`אזהרה · ${def.name}: ${note}`);
+            if(!item)return;
+            item.kind='INTERSECTION';item.intersectionResult=true;item.layer.set('intersectionResult',true);
+            const color=defaultRemoteColor(def);item.color=color;item.layer.setStyle(layerStyle(color));
+            item.layer.setZIndex(500+index);intersectionLayerIds.add(item.id);
+            loaded.push(item);loaded.sort((a,b)=>a.layer.getZIndex()-b.layer.getZIndex());
+            updatePrintLegend();
+          },
+          onLayerError:(def,error)=>{errors.push(`${def.providerName?`${def.providerName} · `:''}${def.name}: ${error?.message||error}`);},
+          onProgress:(done,total)=>{progress={done,total};if(button.lastChild)button.lastChild.nodeValue=`בודק ${done}/${total}…`;refresh();}
+        });
+        intersectionCompletedInputId=active.id;refreshWizardNav();updatePrintLegend();
+        if(loaded.length)zoomToIntersectionResults(loaded);
+        const partial=errors.length>0||(spatialFilter.geos?.issues().failed||0)>0||notes.length>0;
+        const count=loaded.reduce((sum,item)=>sum+item.geojson.features.length,0);
+        if(!count&&errors.length&&errors.length>=chosen.length)toast(errors[0],6000);
+        else toast(count?`נמצאו ${count.toLocaleString('he-IL')} חיתוכים.${partial?' שימו לב: הדוח כולל שגיאות או אזהרות – הבדיקה אינה מלאה.':''}`:`לא נמצאו חיתוכים${partial?', אך הבדיקה אינה מלאה – ראו שגיאות ואזהרות בדוח.':'.'}`,partial?7000:3500);
+      }catch(error){console.error('Intersection query failed:',error);aborted=true;errors.push(`הבדיקה נכשלה: ${error.message||error}`);toast(`החיפוש נכשל: ${error.message||error}`,6500);}
+      finally{
+        spatialFilter.geos?.dispose();                    // frees every GEOS geometry + prepared geometry
+        progress={done:progress.total,total:progress.total,aborted};refresh();
+        setBusy(button,false);updateRemoteSelectionState();$('clearSelection').disabled=!loaded.length;
+      }
+    });
+
+    // דוח בדיקת גאומטריה מופיע בתוך החלונית, מתחת לכפתור הבדיקה.
+    function focusRecord(record){
+      clearSelection();const extent=ol.extent.createEmpty();
+      if(record.layerId&&record.featureId){const feature=findOlFeature(layers.get(record.layerId),record.featureId);if(feature?.getGeometry()){const clone=addHighlight(feature);ol.extent.extend(extent,clone.getGeometry().getExtent());}}
+      if(record.focusGeometry){try{const focus=geojsonFormat.readFeature({type:'Feature',properties:{},geometry:record.focusGeometry},{dataProjection:'EPSG:4326',featureProjection:'EPSG:3857'});if(focus.getGeometry()){highlightSource.addFeature(focus);ol.extent.extend(extent,focus.getGeometry().getExtent());}}catch(error){console.warn('לא ניתן להציג ממצא:',error);}}
+      if(!ol.extent.isEmpty(extent))map.getView().fit(extent,{padding:viewFitPadding(90,70),duration:420,maxZoom:18});
+    }
+    function showResults(title,subtitle,rows,mode='qc'){
+      activeResults=rows;$('resultsTitle').textContent=title;$('resultsSubtitle').textContent=subtitle;
+      $('resultsSummary').textContent=`${rows.length.toLocaleString('he-IL')} ממצאים`;
+      const body=$('resultsBody');
+      if(!rows.length){body.innerHTML='<div class="no-results">לא נמצאו ממצאים.</div>';}
+      else{
+        const displayed=rows;
+        const rowHtml=displayed.map((row,index)=>{
+          const severity=row.severity||'error';
+          return `<tr><td><span class="severity ${severity==='warning'?'warning':'error'}">${severity==='warning'?'אזהרה':'שגיאה'}</span></td><td>${esc(row.featureLabel)}</td><td>${esc(row.message)}</td><td><button class="zoom-link" type="button" data-result-index="${index}">מפה</button></td></tr>`;
+        }).join('');
+        body.innerHTML=`<table class="results-table"><thead><tr><th>סוג</th><th>ישות</th><th>ממצא</th><th></th></tr></thead><tbody>${rowHtml}</tbody></table>`;
+      }
+      $('resultsPanel').classList.add('show');
+    }
+    $('resultsBody').addEventListener('click',event=>{const button=event.target.closest('[data-result-index]');if(button){const record=activeResults[Number(button.dataset.resultIndex)];if(record)focusRecord(record);}});
+    $('closeResults').addEventListener('click',()=>$('resultsPanel').classList.remove('show'));
+
+    function wizardCanAdvance(){
+      if(currentWizardStep===1){const item=layers.get(lastLocalLayerId);return !!item&&isCheckableLayer(item)&&item.geojson.features.length>0;}
+      if(currentWizardStep===2)return qcCompletedInputId===lastLocalLayerId&&!!lastLocalLayerId;
+      if(currentWizardStep===3)return intersectionCompletedInputId===lastLocalLayerId&&!!lastLocalLayerId;
+      return false;
+    }
+    function refreshWizardNav(){
+      const back=$('wizardBack'),next=$('wizardNext');
+      if(!back||!next)return;
+      back.disabled=currentWizardStep===1;
+      next.hidden=currentWizardStep===4;
+      next.disabled=currentWizardStep===4||!wizardCanAdvance();
+      next.textContent=currentWizardStep===3?'לתצוגת הדפסה':'המשך';
+      $('wizardStepCount').textContent=`שלב ${currentWizardStep} מתוך 4`;
+      $('wizardProgressFill').style.width=`${currentWizardStep*25}%`;
+    }
+    function setWizardStep(step){
+      currentWizardStep=Math.max(1,Math.min(4,Number(step)||1));
+      document.querySelectorAll('.wizard-step').forEach(section=>section.classList.toggle('active',Number(section.dataset.step)===currentWizardStep));
+      if(currentWizardStep===4)updatePrintLegend();if(currentWizardStep===3)$('remotePicker').open=true;
+      refreshWizardNav();
+      const body=document.querySelector('.sidebar-body');if(body)body.scrollTop=0;
+      requestAnimationFrame(()=>map.updateSize());
+    }
+    $('wizardBack').addEventListener('click',()=>setWizardStep(currentWizardStep-1));
+    $('wizardNext').addEventListener('click',()=>{if(wizardCanAdvance())setWizardStep(currentWizardStep+1);});
+
+    function updatePrintLegend(){
+      const title=($('printTitle')?.value||'').trim()||'מפת חיתוכים';
+      if($('printTitleDisplay'))$('printTitleDisplay').textContent=title;
+      if($('printSheetTitle'))$('printSheetTitle').textContent=title;
+      if($('printDate'))$('printDate').textContent=new Intl.DateTimeFormat('he-IL',{dateStyle:'long'}).format(new Date());
+      const entries=[],input=layers.get(lastLocalLayerId);
+      if(input)entries.push({name:input.name,color:input.color,count:input.geojson.features.length});
+      const results=orderedResultLayers();
+      for(const item of results)entries.push({name:item.name,color:item.color,count:item.geojson.features.length});
+      const shown=entries.slice(0,30),hidden=entries.length-shown.length;
+      let markup=shown.map(entry=>`<span class="legend-entry"><i style="--legend-color:${esc(entry.color)}"></i>${esc(entry.name)}<small>${entry.count.toLocaleString('he-IL')}</small></span>`).join('');
+      if(hidden>0)markup+=`<span class="legend-empty">ועוד ${hidden} שכבות</span>`;
+      if(!results.length)markup+='<span class="legend-empty">לא נמצאו ישויות חותכות</span>';
+      const empty='<span class="legend-empty">אין שכבות להצגה</span>',preview=$('printLegendPreview'),legend=$('printLegend');
+      if(preview)preview.innerHTML=markup||empty;
+      if(legend){legend.innerHTML=`<strong>מקרא</strong>${markup||empty}`;legend.style.setProperty('--legend-fs',shown.length>24?'6pt':shown.length>12?'7pt':'8.5pt');}
+      schedulePrintPreview();
+    }
+    function orderedResultLayers(){return [...intersectionLayerIds].map(id=>layers.get(id)).filter(Boolean).sort((a,b)=>a.layer.getZIndex()-b.layer.getZIndex());}
+    let previewQueued=false;
+    function schedulePrintPreview(){if(currentWizardStep!==4||previewQueued)return;previewQueued=true;requestAnimationFrame(()=>{previewQueued=false;updatePrintPreview();});}
+    // תצוגה מקדימה של דף ההדפסה: שרטוט וקטורי של כל השכבות באותו יחס מידות של המפה המודפסת.
+    function updatePrintPreview(){
+      const svg=$('printSheetMap'),sheet=$('printSheet');if(!svg||!sheet)return;
+      const pe=getCompletePrintExtent();sheet.classList.toggle('portrait',pe?.orientation==='portrait');
+      if(!pe){svg.innerHTML='';return;}
+      const [x0,y0,x1,y1]=pe.extent,[W,H]=pe.orientation==='portrait'?[190,228]:[277,141];
+      const scale=Math.min(W*.88/(x1-x0),H*.88/(y1-y0)),ox=(W-(x1-x0)*scale)/2,oy=(H-(y1-y0)*scale)/2,tol=(x1-x0)/250;
+      const pt=c=>[(c[0]-x0)*scale+ox,H-((c[1]-y0)*scale+oy)];
+      const ring=(c,close)=>`M${c.map(p=>pt(p).map(n=>n.toFixed(1)).join(' ')).join('L')}${close?'Z':''}`;
+      const dot=c=>{const [x,y]=pt(c);return `M${(x-2).toFixed(1)} ${y.toFixed(1)}a2 2 0 1 0 4 0a2 2 0 1 0 -4 0`;};
+      const draw=(g,acc)=>{
+        switch(g.getType()){
+          case 'Polygon':acc.f+=g.getCoordinates().map(r=>ring(r,true)).join('');break;
+          case 'MultiPolygon':acc.f+=g.getCoordinates().map(p=>p.map(r=>ring(r,true)).join('')).join('');break;
+          case 'LineString':acc.l+=ring(g.getCoordinates(),false);break;
+          case 'MultiLineString':acc.l+=g.getCoordinates().map(l=>ring(l,false)).join('');break;
+          case 'Point':acc.f+=dot(g.getCoordinates());break;
+          case 'MultiPoint':acc.f+=g.getCoordinates().map(dot).join('');break;
+          case 'GeometryCollection':g.getGeometries().forEach(child=>draw(child,acc));break;
+        }
+      };
+      const input=layers.get(lastLocalLayerId),items=[...orderedResultLayers(),...(input?[input]:[])];
+      svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+      svg.innerHTML=items.map(item=>{
+        const features=item.source.getFeatures(),step=Math.max(1,Math.ceil(features.length/500)),acc={f:'',l:''},color=esc(item.color);
+        for(let i=0;i<features.length;i+=step){const g=features[i].getGeometry();if(g)draw(g.simplify(tol),acc);}
+        return (acc.f?`<path d="${acc.f}" fill="${color}" fill-opacity=".22" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`:'')+(acc.l?`<path d="${acc.l}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`:'');
+      }).join('');
+    }
+    $('printTitle').addEventListener('input',updatePrintLegend);
+
+    let printViewSnapshot=null,printPrepared=false;
+    let lastPrintOrientation='landscape';
+    function getCompletePrintExtent(){
+      const extent=ol.extent.createEmpty();
+      const ids=new Set([lastLocalLayerId,...intersectionLayerIds]);
+      for(const id of ids){
+        if(!id)continue;
+        const item=layers.get(id);
+        if(!item?.source||!item.source.getFeatures().length)continue;
+        const layerExtent=item.source.getExtent();
+        if(layerExtent&&layerExtent.length===4&&layerExtent.every(Number.isFinite)&&!ol.extent.isEmpty(layerExtent))ol.extent.extend(extent,layerExtent);
+      }
+      if(ol.extent.isEmpty(extent)||!extent.every(Number.isFinite))return null;
+      // Give point/line-like extents a small real-world width and height so fit() remains stable.
+      const width=extent[2]-extent[0],height=extent[3]-extent[1];
+      const orientation=width>=height?'landscape':'portrait';
+      const minSpan=Math.max(20,Math.max(width,height)*0.015);
+      if(width<minSpan){const c=(extent[0]+extent[2])/2;extent[0]=c-minSpan/2;extent[2]=c+minSpan/2;}
+      if(height<minSpan){const c=(extent[1]+extent[3])/2;extent[1]=c-minSpan/2;extent[3]=c+minSpan/2;}
+      return {extent,orientation};
+    }
+    function saveScreenView(){
+      if(printViewSnapshot)return;
+      const view=map.getView();
+      printViewSnapshot={center:view.getCenter()?.slice()||null,resolution:view.getResolution(),rotation:view.getRotation()};
+    }
+    function printMapSize(orientation){const mm=96/25.4;return (orientation==='portrait'?[190,228]:[277,141]).map(v=>Math.round(v*mm));}
+    function preparePrintLayout(){
+      if(printPrepared)return;printPrepared=true;
+      saveScreenView();
+      const printExtent=getCompletePrintExtent();
+      const extent=printExtent?.extent||null;
+      lastPrintOrientation=printExtent?.orientation||'landscape';
+      const pageStyle=$('dynamicPrintPage');
+      if(pageStyle)pageStyle.textContent=`@page{size:A4 ${lastPrintOrientation};margin:0}`;
+      document.body.classList.toggle('print-landscape',lastPrintOrientation==='landscape');
+      document.body.classList.toggle('print-portrait',lastPrintOrientation==='portrait');
+      updatePrintLegend();
+      // The map box is fixed (in mm) on the printed page, so size and fit the map to exactly that box.
+      const size=printMapSize(lastPrintOrientation);
+      map.setSize(size);
+      if(extent)map.getView().fit(extent,{size,padding:[24,24,24,24],duration:0,maxZoom:18});
+      map.renderSync();
+    }
+    function waitRenderComplete(ms=6000){
+      return new Promise(resolve=>{
+        const timer=setTimeout(done,ms);
+        function done(){clearTimeout(timer);map.un('rendercomplete',done);resolve();}
+        map.on('rendercomplete',done);map.render();
+      });
+    }
+    function restoreAfterPrint(){
+      printPrepared=false;
+      document.body.classList.remove('print-landscape','print-portrait');
+      const pageStyle=$('dynamicPrintPage');
+      if(pageStyle)pageStyle.textContent='@page{size:A4 landscape;margin:0}';
+      if(printViewSnapshot){
+        const view=map.getView();
+        if(printViewSnapshot.center)view.setCenter(printViewSnapshot.center);
+        if(Number.isFinite(printViewSnapshot.resolution))view.setResolution(printViewSnapshot.resolution);
+        if(Number.isFinite(printViewSnapshot.rotation))view.setRotation(printViewSnapshot.rotation);
+      }
+      printViewSnapshot=null;
+      requestAnimationFrame(()=>{map.updateSize();map.renderSync();});
+    }
+    $('printMap').addEventListener('click',async()=>{
+      const button=$('printMap');setBusy(button,true,'מכין להדפסה…');
+      try{
+        if(drawInteraction)stopDrawing(true);
+        clearSelection();preparePrintLayout();
+        await waitRenderComplete();
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        window.print();
+      }finally{setBusy(button,false);}
+    });
+    window.addEventListener('beforeprint',()=>{
+      if(drawInteraction)stopDrawing(true);
+      preparePrintLayout();
+    });
+    window.addEventListener('afterprint',restoreAfterPrint);
+
+    // חיפוש מקום – בקשה אחת לכל חיפוש, עם ביטול בקשה קודמת.
+    $('mapSearch').addEventListener('keydown',async event=>{
+      if(event.key==='Escape'){$('searchResults').classList.remove('show');return;}if(event.key!=='Enter')return;
+      const query=event.currentTarget.value.trim();if(!query)return;
+      searchController?.abort();searchController=new AbortController();const requestId=++searchRequestId;
+      const results=$('searchResults');results.innerHTML='<div class="search-result"><strong>מחפש…</strong><span>OpenStreetMap</span></div>';results.classList.add('show');
+      try{
+        const url=new URL('https://nominatim.openstreetmap.org/search');url.searchParams.set('q',query);url.searchParams.set('format','jsonv2');url.searchParams.set('limit','5');url.searchParams.set('countrycodes','il');url.searchParams.set('accept-language','he');
+        const response=await fetch(url.toString(),{signal:searchController.signal,headers:{Accept:'application/json'}});if(!response.ok)throw new Error(`HTTP ${response.status}`);
+        const places=await response.json();if(requestId!==searchRequestId)return;
+        if(!places.length){results.innerHTML='<div class="search-result"><strong>לא נמצאו תוצאות</strong><span>נסו ניסוח אחר.</span></div>';return;}
+        results.innerHTML=places.map((place,index)=>`<button class="search-result" type="button" data-place="${index}"><strong>${esc(place.name||place.display_name.split(',')[0])}</strong><span>${esc(place.display_name)}</span></button>`).join('');
+        results.querySelectorAll('[data-place]').forEach(button=>button.addEventListener('click',()=>{
+          const place=places[Number(button.dataset.place)];
+          const extent=place.boundingbox?ol.proj.transformExtent([Number(place.boundingbox[2]),Number(place.boundingbox[0]),Number(place.boundingbox[3]),Number(place.boundingbox[1])],'EPSG:4326','EPSG:3857'):null;
+          if(extent&&extent.every(Number.isFinite))map.getView().fit(extent,{padding:viewFitPadding(75,75),duration:450,maxZoom:17});
+          else map.getView().animate({center:ol.proj.fromLonLat([Number(place.lon),Number(place.lat)]),zoom:16,duration:450});
+          $('mapSearch').value=place.name||place.display_name.split(',')[0];results.classList.remove('show');
+        }));
+      }catch(error){if(error.name==='AbortError')return;results.innerHTML=`<div class="search-result"><strong>החיפוש אינו זמין</strong><span>${esc(error.message||error)}</span></div>`;}
+    });
+    document.addEventListener('click',event=>{if(!event.target.closest('.search-wrap'))$('searchResults').classList.remove('show');});
+
+    $('inputMode').value='';
+    $('drawingControls').classList.remove('show');
+    $('activeInputColor').value='#2474d2';
+    setWizardStep(1);
+    refreshLayerUI();
+    updatePrintLegend();
+    if(window.ResizeObserver)new ResizeObserver(()=>document.documentElement.style.setProperty('--sheet-h',$('sidebar').offsetHeight+'px')).observe($('sidebar'));
+    window.addEventListener('beforeunload',()=>{if(drawInteraction)map.removeInteraction(drawInteraction);searchController?.abort();});
+    window.addEventListener('unhandledrejection',event=>console.error('Unhandled promise rejection:',event.reason));
+    loadRegistry();
+  </script>
+</body>
+</html>

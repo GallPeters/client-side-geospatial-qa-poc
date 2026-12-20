@@ -1,0 +1,198 @@
+{
+  "_comment": "Seed list for tools/discover_registry.py. Every entry was located through the publisher's own website, service directory, ArcGIS Hub open-data site or ArcGIS Online organisation profile (source_url). The crawler enumerates services/layers from these seeds and records what it actually finds.",
+  "providers": [
+    {
+      "id": "govmap", "name": "GOVMAP – המרכז למיפוי ישראל", "name_en": "GOVMAP (Survey of Israel)", "level": "national",
+      "publisher": "Survey of Israel (המרכז למיפוי ישראל)", "source_url": "https://www.gov.il/he/pages/wms",
+      "services": [
+        {"id": "govmap_wfs", "name": "GOVMAP WFS (mapi)", "type": "WFS", "url": "https://www.govmap.gov.il/api/data/mapi/wfs",
+         "source_url": "https://www.gov.il/he/pages/wms", "note": "open.govmap.gov.il/geoserver/opendata/wfs redirects (HTTP 301) to this endpoint and lists the same feature types."},
+        {"id": "govmap_api", "name": "GOVMAP JavaScript API layers", "type": "Portal", "url": "https://www.govmap.gov.il/",
+         "declared_status": "auth_required", "auth": "GovMap API token (registration with Survey of Israel)",
+         "status_detail": "Thematic GovMap layers (incl. ministry layers shown on govmap.gov.il) are served only through the token-protected GovMap API.",
+         "source_url": "https://api.govmap.gov.il/"}
+      ]
+    },
+    {
+      "id": "mapi", "name": "המרכז למיפוי ישראל – WMS", "name_en": "Survey of Israel – open WMS", "level": "national",
+      "publisher": "Survey of Israel (המרכז למיפוי ישראל)", "source_url": "https://www.gov.il/he/pages/wms",
+      "services": [
+        {"id": "mapi_opendata_wms", "name": "Survey of Israel open-data WMS", "type": "WMS", "url": "https://open.govmap.gov.il/geoserver/opendata/wms?service=WMS&request=GetCapabilities",
+         "declared_status": "visualization_only", "status_detail": "WMS returns rendered images only; the same layers are queryable through GOVMAP WFS.",
+         "source_url": "https://www.gov.il/he/pages/wms"}
+      ]
+    },
+    {
+      "id": "xplan", "name": "XPLAN – מינהל התכנון", "name_en": "XPLAN (Planning Administration)", "level": "national",
+      "publisher": "Israel Planning Administration (מינהל התכנון)", "source_url": "https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic",
+      "services": [
+        {"id": "xplan_root", "expand": "arcgis_root", "url": "https://ags.iplan.gov.il/arcgisiplan/rest/services", "folders": ["PlanningPublic"],
+         "include_re": "(?i)xplan", "id_prefix": "xplan", "source_url": "https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic"}
+      ]
+    },
+    {
+      "id": "iplan", "name": "מינהל התכנון – תמ\"א, תמ\"מ ותשתיות", "name_en": "Planning Administration (TAMA 1, regional & infrastructure plans)", "level": "national",
+      "publisher": "Israel Planning Administration (מינהל התכנון)", "source_url": "https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic",
+      "services": [
+        {"id": "iplan_root", "expand": "arcgis_root", "url": "https://ags.iplan.gov.il/arcgisiplan/rest/services", "folders": ["PlanningPublic"],
+         "exclude_re": ["(?i)xplan", "(?i)tochniot_mifalei_nikuz"], "id_prefix": "iplan", "source_url": "https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic"}
+      ]
+    },
+    {
+      "id": "moag", "name": "משרד החקלאות", "name_en": "Ministry of Agriculture", "level": "national",
+      "publisher": "Ministry of Agriculture and Food Security (משרד החקלאות)", "source_url": "https://data1-moag.opendata.arcgis.com/",
+      "services": [
+        {"id": "moag_hub", "expand": "hub", "hub": "data1-moag.opendata.arcgis.com", "id_prefix": "moag",
+         "exclude_re": ["ניקוז", "(?i)aganim50"], "source_url": "https://data1-moag.opendata.arcgis.com/", "hosted_by": "ArcGIS Online (org Fqk0gVrfcnumlR5m – משרד החקלאות ופיתוח הכפר)"}
+      ]
+    },
+    {
+      "id": "drainage", "name": "רשויות הניקוז ונציבות הניקוז", "name_en": "Drainage authorities", "level": "national",
+      "publisher": "Drainage Commission / drainage authorities (Ministry of Agriculture) and Planning Administration (drainage-works plans)",
+      "source_url": "https://data1-moag.opendata.arcgis.com/",
+      "services": [
+        {"id": "drainage_hub", "expand": "hub", "hub": "data1-moag.opendata.arcgis.com", "include_re": "(?i)ניקוז|aganim50", "id_prefix": "drainage",
+         "source_url": "https://data1-moag.opendata.arcgis.com/", "hosted_by": "ArcGIS Online (Ministry of Agriculture org)"},
+        {"id": "drainage_iplan", "expand": "arcgis_root", "url": "https://ags.iplan.gov.il/arcgisiplan/rest/services", "folders": ["PlanningPublic"],
+         "include_re": "(?i)tochniot_mifalei_nikuz", "id_prefix": "drainage", "source_url": "https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic",
+         "hosted_by": "Planning Administration ArcGIS Server"}
+      ]
+    },
+    {
+      "id": "gsi", "name": "המכון הגיאולוגי", "name_en": "Geological Survey of Israel", "level": "national",
+      "publisher": "Geological Survey of Israel (Ministry of Energy and Infrastructure)", "source_url": "https://www.gov.il/he/departments/israel-geological-survey",
+      "services": [
+        {"id": "gsi_root", "expand": "arcgis_root", "url": "https://egozi.gsi.gov.il/arcgis/rest/services", "folders": ["", "Hosted"], "id_prefix": "gsi",
+         "exclude_re": ["(?i)^Utilities", "(?i)blank", "(?i)lbl"], "source_url": "https://www.gov.il/en/pages/ariel-map"}
+      ]
+    },
+    {
+      "id": "kkl", "name": "קק\"ל", "name_en": "KKL-JNF", "level": "national",
+      "publisher": "Keren Kayemeth LeIsrael – Jewish National Fund", "source_url": "https://www.kkl.org.il/kkl-gis/",
+      "services": [
+        {"id": "kkl_agol", "expand": "agol_org", "org_id": "utNNrmXb4IZOLXXs", "id_prefix": "kkl",
+         "include_re": "(?i)(_OD\\b|_OD_|OpenData|PublicView|Public_?View|view_OD|Public\\b|תצוגה ציבורית|ציבורי)",
+         "exclude_re": ["(?i)Orders", "(?i)Counting", "(?i)Inspection", "(?i)Precipitation", "(?i)Crowdsource"],
+         "source_url": "https://www.kkl.org.il/kkl-gis/", "hosted_by": "ArcGIS Online (org utNNrmXb4IZOLXXs – קרן קימת לישראל)"},
+        {"id": "kkl_server", "expand": "arcgis_root", "url": "https://kklrgm.kkl.org.il/kklags/rest/services", "id_prefix": "kkl_srv",
+         "include_re": "^(allLayersForAgol|Planning/PlanningStatutoric|MEYDATICHNUNY/plansContinuiosMap|mapak/PlanDataMaps)$",
+         "source_url": "https://www.kkl.org.il/kkl-gis/"}
+      ]
+    },
+    {
+      "id": "inpa", "name": "רשות הטבע והגנים", "name_en": "Israel Nature and Parks Authority", "level": "national",
+      "publisher": "Israel Nature and Parks Authority", "source_url": "https://www.parks.org.il/gis/",
+      "services": [
+        {"id": "inpa_gis_portal", "name": "מידע גאוגרפי (GIS) – צפייה והורדה", "type": "Portal", "url": "https://www.parks.org.il/gis/",
+         "declared_status": "visualization_only", "status_detail": "Layer viewer is built on GovMap; boundary layers are offered as file downloads. No public WFS/ArcGIS REST query endpoint was found.",
+         "source_url": "https://www.parks.org.il/gis/"}
+      ]
+    },
+    {
+      "id": "water", "name": "רשות המים", "name_en": "Israel Water Authority", "level": "national",
+      "publisher": "Israel Water Authority", "source_url": "https://www.gov.il/he/departments/water_authority",
+      "services": [
+        {"id": "water_national_map", "name": "מפת המים הלאומית", "type": "Portal", "url": "https://govextra.gov.il/water-authority/water-authority/home/",
+         "declared_status": "visualization_only", "status_detail": "Interactive viewer only (trial platform); no public service endpoint is published.",
+         "source_url": "https://www.gov.il/he/departments/water_authority"}
+      ]
+    },
+    {
+      "id": "sviva", "name": "המשרד להגנת הסביבה", "name_en": "Ministry of Environmental Protection", "level": "national",
+      "publisher": "Ministry of Environmental Protection", "source_url": "https://www.gov.il/he/departments/ministry_of_environmental_protection",
+      "services": [
+        {"id": "sviva_prd_esri", "name": "prd-esri.sviva.gov.il ArcGIS Server", "type": "MapServer", "url": "https://prd-esri.sviva.gov.il/arcgis/rest/services/rivers/Layers1/MapServer",
+         "source_url": "https://community.esri.com/en/discussion/1210431/search-widget-source-problems", "note": "Host referenced in a 2022 Esri Community post; checked for availability."},
+        {"id": "sviva_govmap", "name": "שכבות המשרד ב-GOVMAP", "type": "Portal", "url": "https://www.govmap.gov.il/",
+         "declared_status": "auth_required", "auth": "GovMap API token", "status_detail": "Ministry layers are published as GovMap thematic layers, reachable only through the token-protected GovMap API.",
+         "source_url": "https://www.govmap.gov.il/"}
+      ]
+    },
+    {
+      "id": "iaa", "name": "רשות העתיקות", "name_en": "Israel Antiquities Authority", "level": "national",
+      "publisher": "Israel Antiquities Authority", "source_url": "https://gwa.israntique.org.il/mobidic/rest/services",
+      "services": [
+        {"id": "iaa_mobidic", "expand": "arcgis_root", "url": "https://gwa.israntique.org.il/mobidic/rest/services", "id_prefix": "iaa",
+         "source_url": "https://gwa.israntique.org.il/mobidic/rest/services"}
+      ]
+    },
+    {
+      "id": "tel_aviv", "name": "עיריית תל אביב-יפו", "name_en": "Tel Aviv-Yafo Municipality", "level": "municipal",
+      "publisher": "Tel Aviv-Yafo Municipality", "source_url": "https://gisn.tel-aviv.gov.il/arcgis/rest/services",
+      "services": [
+        {"id": "tlv_root", "expand": "arcgis_root", "url": "https://gisn.tel-aviv.gov.il/arcgis/rest/services", "id_prefix": "tlv",
+         "exclude_re": ["^WM/", "(?i)Ortho", "^Test/", "____test", "(?i)segs_kph_monthly"], "source_url": "https://gisn.tel-aviv.gov.il/arcgis/rest/services",
+         "note": "Web-Mercator copies (WM/), orthophoto image series and monthly traffic-speed snapshots are excluded."}
+      ]
+    },
+    {
+      "id": "jerusalem", "name": "עיריית ירושלים", "name_en": "Jerusalem Municipality", "level": "municipal",
+      "publisher": "Jerusalem Municipality", "source_url": "https://gisviewer.jerusalem.muni.il/arcgis/rest/services",
+      "services": [
+        {"id": "jlm_root", "expand": "arcgis_root", "url": "https://gisviewer.jerusalem.muni.il/arcgis/rest/services", "id_prefix": "jlm",
+         "exclude_re": ["(?i)Ortho", "(?i)Indexer", "(?i)Searches"], "source_url": "https://gisviewer.jerusalem.muni.il/arcgis/rest/services"},
+        {"id": "jlm_agol", "expand": "agol_org", "org_id": "jeqc1A7OfE9m4EPO", "id_prefix": "jlm_agol",
+         "source_url": "https://jerusalemmuni.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org jeqc1A7OfE9m4EPO – עיריית ירושלים)"}
+      ]
+    },
+    {
+      "id": "haifa", "name": "עיריית חיפה", "name_en": "Haifa Municipality", "level": "municipal",
+      "publisher": "Haifa Municipality", "source_url": "https://experience.arcgis.com/experience/fbbaf8ced1a54fa394d47cdea28ca1b3",
+      "services": [
+        {"id": "haifa_root", "expand": "arcgis_root", "url": "https://gisserver.haifa.muni.il/arcgiswebadaptor/rest/services", "id_prefix": "haifa",
+         "folders": ["PublicSite", "Dept_Engineering"], "source_url": "https://experience.arcgis.com/experience/fbbaf8ced1a54fa394d47cdea28ca1b3"}
+      ]
+    },
+    {
+      "id": "beer_sheva", "name": "עיריית באר שבע", "name_en": "Beer Sheva Municipality", "level": "municipal",
+      "publisher": "Beer Sheva Municipality", "source_url": "https://gis-beer-sheva.opendata.arcgis.com/",
+      "services": [
+        {"id": "br7_hub", "expand": "hub", "hub": "gis-beer-sheva.opendata.arcgis.com", "id_prefix": "br7",
+         "source_url": "https://gis-beer-sheva.opendata.arcgis.com/", "hosted_by": "opendatagis.br7.org.il (municipal ArcGIS Enterprise) via ArcGIS Hub"}
+      ]
+    },
+    {
+      "id": "petah_tikva", "name": "עיריית פתח תקווה", "name_en": "Petah Tikva Municipality", "level": "municipal",
+      "publisher": "Petah Tikva Municipality", "source_url": "https://muni-petah-tikva.opendata.arcgis.com/",
+      "services": [
+        {"id": "pt_agol", "expand": "agol_org", "org_id": "tfeLX7LFVABzD11G", "id_prefix": "pt",
+         "source_url": "https://petah-tikva.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org tfeLX7LFVABzD11G – עיריית פתח תקווה)"}
+      ]
+    },
+    {"id": "holon", "name": "עיריית חולון", "name_en": "Holon Municipality", "level": "municipal", "publisher": "Holon Municipality", "source_url": "https://holon.maps.arcgis.com/",
+      "services": [{"id": "holon_agol", "expand": "agol_org", "org_id": "cjDo9oPmimdHxumn", "id_prefix": "holon", "source_url": "https://holon.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org cjDo9oPmimdHxumn – חולון)"}]},
+    {"id": "herzliya", "name": "עיריית הרצליה", "name_en": "Herzliya Municipality", "level": "municipal", "publisher": "Herzliya Municipality", "source_url": "https://herzliya.maps.arcgis.com/",
+      "services": [{"id": "herzliya_agol", "expand": "agol_org", "org_id": "9qGhZGtb39XMVQyR", "id_prefix": "herzliya", "source_url": "https://herzliya.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org 9qGhZGtb39XMVQyR – description: עיריית הרצליה)"}]},
+    {"id": "kfar_saba", "name": "עיריית כפר סבא", "name_en": "Kfar Saba Municipality", "level": "municipal", "publisher": "Kfar Saba Municipality", "source_url": "https://kfar-saba.maps.arcgis.com/",
+      "services": [{"id": "ks_agol", "expand": "agol_org", "org_id": "CrAWtmFzBf9b3nM0", "id_prefix": "ks", "source_url": "https://kfar-saba.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org CrAWtmFzBf9b3nM0 – פורטל המפות של כפר סבא)"}]},
+    {"id": "givatayim", "name": "עיריית גבעתיים", "name_en": "Givatayim Municipality", "level": "municipal", "publisher": "Givatayim Municipality", "source_url": "https://givatayim.maps.arcgis.com/",
+      "services": [{"id": "giv_agol", "expand": "agol_org", "org_id": "hMe5tvs8Kw3mmTfW", "id_prefix": "giv", "source_url": "https://givatayim.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org hMe5tvs8Kw3mmTfW – Givatayim Municipality)"}]},
+    {"id": "yehud", "name": "עיריית יהוד-מונוסון", "name_en": "Yehud-Monosson Municipality", "level": "municipal", "publisher": "Yehud-Monosson Municipality", "source_url": "https://yemo.maps.arcgis.com/",
+      "services": [{"id": "yemo_agol", "expand": "agol_org", "org_id": "Hd4dZeYsuGvzfTDD", "id_prefix": "yemo", "source_url": "https://yemo.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org Hd4dZeYsuGvzfTDD – עיריית יהוד-מונוסון)"}]},
+    {"id": "ashkelon", "name": "עיריית אשקלון", "name_en": "Ashkelon Municipality", "level": "municipal", "publisher": "Ashkelon Municipality", "source_url": "https://ashkelon.maps.arcgis.com/",
+      "services": [{"id": "ashkelon_agol", "expand": "agol_org", "org_id": "5gNmRQS5QY72VLq4", "id_prefix": "ashkelon", "source_url": "https://ashkelon.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org 5gNmRQS5QY72VLq4 – עיריית אשקלון)"}]},
+    {"id": "eilat", "name": "עיריית אילת", "name_en": "Eilat Municipality", "level": "municipal", "publisher": "Eilat Municipality", "source_url": "https://eilatgis.maps.arcgis.com/",
+      "services": [{"id": "eilat_agol", "expand": "agol_org", "org_id": "BtqYDIRT3FCK6rgL", "id_prefix": "eilat", "source_url": "https://eilatgis.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org BtqYDIRT3FCK6rgL – פורטל מידע גיאוגרפי אילת)"}]},
+    {"id": "nahariya", "name": "עיריית נהריה", "name_en": "Nahariya Municipality", "level": "municipal", "publisher": "Nahariya Municipality", "source_url": "https://nahariya.maps.arcgis.com/",
+      "services": [{"id": "nahariya_agol", "expand": "agol_org", "org_id": "zvR5BCrANP2zVRTW", "id_prefix": "nahariya", "source_url": "https://nahariya.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org zvR5BCrANP2zVRTW – Nahariya Muni)"}]},
+    {"id": "tiberias", "name": "עיריית טבריה", "name_en": "Tiberias Municipality", "level": "municipal", "publisher": "Tiberias Municipality", "source_url": "https://tiberias-muni.maps.arcgis.com/",
+      "services": [{"id": "tiberias_agol", "expand": "agol_org", "org_id": "dlK3OojI09ExuCIb", "id_prefix": "tiberias", "source_url": "https://tiberias-muni.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org dlK3OojI09ExuCIb – Tiberias muni)"}]},
+    {"id": "sderot", "name": "עיריית שדרות", "name_en": "Sderot Municipality", "level": "municipal", "publisher": "Sderot Municipality", "source_url": "https://sderotgis.maps.arcgis.com/",
+      "services": [{"id": "sderot_agol", "expand": "agol_org", "org_id": "zFdCcSv7MInVGM04", "id_prefix": "sderot", "source_url": "https://sderotgis.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org zFdCcSv7MInVGM04 – sderot_GIS)"}]},
+    {"id": "kfar_yona", "name": "עיריית כפר יונה", "name_en": "Kfar Yona Municipality", "level": "municipal", "publisher": "Kfar Yona Municipality", "source_url": "https://kfar-yona.maps.arcgis.com/",
+      "services": [{"id": "kfaryona_agol", "expand": "agol_org", "org_id": "2wOxeFVDLd1CVcYN", "id_prefix": "kfaryona", "source_url": "https://kfar-yona.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org 2wOxeFVDLd1CVcYN – Kfar Yona Municipality)"}]},
+    {"id": "baqa", "name": "עיריית באקה אל-גרבייה", "name_en": "Baqa al-Gharbiyye Municipality", "level": "municipal", "publisher": "Baqa al-Gharbiyye Municipality", "source_url": "https://baqa.maps.arcgis.com/",
+      "services": [{"id": "baqa_agol", "expand": "agol_org", "org_id": "IpGSdxothJa3EdGn", "id_prefix": "baqa", "source_url": "https://baqa.maps.arcgis.com/", "hosted_by": "ArcGIS Online (org IpGSdxothJa3EdGn – עיריית באקה אל גרבייה)"}]},
+    {"id": "shaar_shomron", "name": "מועצה מקומית שער שומרון", "name_en": "Sha'ar Shomron Local Council", "level": "municipal", "publisher": "Sha'ar Shomron Local Council", "source_url": "https://www.arcgis.com/sharing/rest/portals/EG47tRn1wiNe5IkJ?f=json",
+      "services": [{"id": "shaar_shomron_agol", "expand": "agol_org", "org_id": "EG47tRn1wiNe5IkJ", "id_prefix": "shomron", "source_url": "https://www.arcgis.com/sharing/rest/portals/EG47tRn1wiNe5IkJ?f=json", "hosted_by": "ArcGIS Online (org EG47tRn1wiNe5IkJ – שער שומרון)"}]},
+    {"id": "golan", "name": "מועצה אזורית גולן", "name_en": "Golan Regional Council", "level": "municipal", "publisher": "Golan Regional Council", "source_url": "https://ags20.intertown.co.il/arcgis/rest/services/gln_layers",
+      "services": [{"id": "gln_root", "expand": "arcgis_root", "url": "https://ags20.intertown.co.il/arcgis/rest/services", "folders": ["gln_layers"], "id_prefix": "golan",
+        "exclude_re": ["gln_yk_ITown$"], "source_url": "https://ags20.intertown.co.il/arcgis/rest/services/gln_layers", "hosted_by": "Intertown (municipal GIS vendor)"}]},
+    {"id": "megiddo", "name": "מועצה אזורית מגידו", "name_en": "Megiddo Regional Council", "level": "municipal", "publisher": "Megiddo Regional Council", "source_url": "https://ags20.intertown.co.il/arcgis/rest/services/mgd_layers",
+      "services": [{"id": "mgd_root", "expand": "arcgis_root", "url": "https://ags20.intertown.co.il/arcgis/rest/services", "folders": ["mgd_layers"], "id_prefix": "megiddo",
+        "include_re": "mgd_general", "source_url": "https://ags20.intertown.co.il/arcgis/rest/services/mgd_layers", "hosted_by": "Intertown (municipal GIS vendor)"}]},
+    {"id": "shorkot", "name": "הוועדה המרחבית לתכנון ובנייה שורקות", "name_en": "Shorkot Local Planning Committee", "level": "municipal", "publisher": "Shorkot Local Planning and Building Committee", "source_url": "https://ags20.intertown.co.il/arcgis/rest/services/srk_layers",
+      "services": [{"id": "srk_root", "expand": "arcgis_root", "url": "https://ags20.intertown.co.il/arcgis/rest/services", "folders": ["srk_layers"], "id_prefix": "shorkot",
+        "source_url": "https://ags20.intertown.co.il/arcgis/rest/services/srk_layers", "hosted_by": "Intertown (municipal GIS vendor)"}]}
+  ]
+}

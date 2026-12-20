@@ -1,6 +1,6 @@
 #  <img src="./terracheck-icon.png" width="38" height="38" alt="" align="absmiddle" /> TerraCheck
 
-**[TerraCheck](https://gallpeters.github.io/client-side-geospatial-qa-poc/)** is a browser-based GIS app for importing or drawing spatial data, checking geometry quality, and finding intersections with public GOVMAP and XPLAN layers. View a **[sample print result](./terracheck-print-result.pdf)**.
+**[TerraCheck](https://gallpeters.github.io/client-side-geospatial-qa-poc/)** is a browser-based GIS app for importing or drawing spatial data, checking geometry quality, and finding intersections with public Israeli government and municipal layers (GOVMAP, XPLAN, Planning Administration, ministries and municipalities). View a **[sample print result](./terracheck-print-result.pdf)**.
 
 <kbd>
 <img src="https://github.com/user-attachments/assets/9ca87e00-ee69-4ce3-b5cd-5d6ae9e85783" alt="TerraCheck workspace" />
@@ -20,6 +20,13 @@
 - **[GeoJSON](https://geojson.org/)** — vector data input format.
 - **[OpenFreeMap](https://openfreemap.org/) · [Nominatim](https://nominatim.org/)** — basemap and place search.
 - **[GOVMAP WFS](https://www.govmap.gov.il/api/data/mapi/wfs) · [XPLAN ArcGIS REST](https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer)** — public planning layers.
+- **[js-yaml 4.1.0](https://github.com/nodeca/js-yaml)** — reads [`layer-registry.yaml`](./layer-registry.yaml), the single source of truth for every remote service and layer (WFS and ArcGIS REST).
+
+## Layer registry
+
+[`layer-registry.yaml`](./layer-registry.yaml) lists each provider → service → layer with URL, layer ID, geometry, CRS, query capability, CORS result, status and verification date. Layers marked `usage: analysis` on `operational` services can be selected for intersection; visualization-only, download-only, CORS-blocked, token-protected and unavailable entries stay listed with their status.
+
+Refresh it with `python3 tools/discover_registry.py` (standard library only). It re-reads the seed list in [`tools/registry-sources.json`](./tools/registry-sources.json), enumerates every service and layer, and checks CORS. Serve the app over HTTP (for example GitHub Pages or `python3 -m http.server`), because browsers block `fetch` of the registry from `file://`.
 
 ## Workflow
 
