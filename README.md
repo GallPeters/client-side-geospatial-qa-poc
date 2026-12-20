@@ -24,19 +24,65 @@
 
 ```mermaid
 flowchart TD
-    A["<b>Input</b><br/>Upload · draw"] --> B["<b>Import</b><br/>Shapefile · DXF · GeoJSON"]
-    B --> C["<b>Proj4js</b><br/>CRS · reproject"]
-    C --> D["<b>OpenLayers</b><br/>Map · draw · inspect"]
-    D --> E["<b>Turf.js</b><br/>Geometry QA"]
-    E --> F["<b>QA report</b><br/>Errors · warnings · locate"]
-    F --> G["<b>GOVMAP WFS · XPLAN REST</b><br/>Discover · select · query"]
-    G --> H["<b>GEOS WASM</b><br/>Prepare · intersect"]
-    H --> I["<b>Intersection report</b><br/>List · highlight · zoom"]
-    I --> J["<b>Print</b><br/>Title · legend · PDF"]
-    A --> D
-    D --> H
-    BASE["<b>OpenFreeMap</b><br/>Basemap"] -.-> D
-    SEARCH["<b>Nominatim</b><br/>Place search"] -.-> D
+    APP["`**HTML · CSS · JavaScript**
+    Browser interface`"]
+    INPUT["`**Input**
+    Upload · draw`"]
+
+    SHP["`**shpjs · JSZip**
+    Unzip · read Shapefile`"]
+    DXF["`**dxf-parser**
+    Read DXF`"]
+    GEOJSON["`**GeoJSON**
+    Load features`"]
+    CRS["`**Proj4js**
+    CRS · reproject`"]
+    MAP["`**OpenLayers**
+    Map · draw · inspect`"]
+    QA["`**Turf.js**
+    Geometry QA · fallback predicates`"]
+    QAREPORT["`**QA report**
+    Errors · warnings · locate`"]
+
+    GOVMAP["`**GOVMAP WFS**
+    Discover · query`"]
+    XPLAN["`**XPLAN ArcGIS REST**
+    Discover · query`"]
+    GEOS["`**GEOS WASM**
+    Prepare · intersect`"]
+    RESULTS["`**Intersection report**
+    List · highlight · zoom`"]
+    PRINT["`**Print output**
+    Title · legend · PDF`"]
+
+    OPENFREEMAP["`**OpenFreeMap**
+    Basemap tiles`"]
+    OLMAPBOX["`**ol-mapbox-style**
+    Apply map style`"]
+    NOMINATIM["`**Nominatim**
+    Place search`"]
+
+    APP --> INPUT
+    INPUT --> SHP
+    INPUT --> DXF
+    INPUT --> GEOJSON
+    SHP --> CRS
+    DXF --> CRS
+    GEOJSON --> CRS
+    CRS --> MAP
+    INPUT -. Draw .-> MAP
+
+    MAP --> QA --> QAREPORT
+    QAREPORT --> GOVMAP
+    QAREPORT --> XPLAN
+    MAP --> GEOS
+    GOVMAP --> GEOS
+    XPLAN --> GEOS
+    GEOS --> RESULTS --> PRINT
+    GEOS -. fallback .-> QA
+
+    OPENFREEMAP --> OLMAPBOX --> MAP
+    NOMINATIM --> MAP
 ```
 
 *Supported input: Shapefile (ZIP with PRJ), DXF and GeoJSON; features can also be drawn directly on the map.*
