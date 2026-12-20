@@ -1,12 +1,11 @@
-# <img src="./terracheck-icon.png" width="20" height="20" alt="" /> TerraCheck
+#  <img src="./terracheck-icon.png" width="38" height="38" alt="" align="absmiddle" /> TerraCheck
 
 **[TerraCheck](https://gallpeters.github.io/client-side-geospatial-qa-poc/)** is a browser-based GIS app for importing or drawing spatial data, checking geometry quality, and finding intersections with public GOVMAP and XPLAN layers. View a [sample print result (PDF)](./terracheck-print-result.pdf).
 
-## Screenshots
+<kbd>
+<img src="https://github.com/user-attachments/assets/9ca87e00-ee69-4ce3-b5cd-5d6ae9e85783" alt="TerraCheck workspace" />
+</kbd>
 
-<img src="https://github.com/user-attachments/assets/9ca87e00-ee69-4ce3-b5cd-5d6ae9e85783" alt="TerraCheck workspace" width="100%" />
-
-<img src="https://github.com/user-attachments/assets/7d45d840-386f-43b6-be93-6ad951214f9f" alt="TerraCheck intersection results" width="75%" />
 
 ## Tech stack
 
