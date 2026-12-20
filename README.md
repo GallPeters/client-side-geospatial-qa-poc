@@ -17,6 +17,7 @@
 - **[Proj4js 2.12.1](https://proj4js.org/)** — coordinate transformation, including ITM (EPSG:2039).
 - **[shpjs 6.1.0](https://github.com/calvinmetcalf/shapefile-js) · [JSZip 3.10.1](https://stuk.github.io/jszip/)** — Shapefile ZIP import.
 - **[dxf-parser 1.1.2](https://github.com/gdsestimating/dxf-parser)** — DXF parsing.
+- **[GeoJSON](https://geojson.org/)** — vector data input format.
 - **[OpenFreeMap](https://openfreemap.org/) · [Nominatim](https://nominatim.org/)** — basemap and place search.
 - **[GOVMAP WFS](https://www.govmap.gov.il/api/data/mapi/wfs) · [XPLAN ArcGIS REST](https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer)** — public planning layers.
 
@@ -25,64 +26,53 @@
 ```mermaid
 flowchart TD
     APP["`**HTML · CSS · JavaScript**
-    Browser interface`"]
-    INPUT["`**Input**
-    Upload · draw`"]
+    Upload · draw · interface`"]
 
     SHP["`**shpjs · JSZip**
-    Unzip · read Shapefile`"]
+    Shapefile ZIP`"]
     DXF["`**dxf-parser**
-    Read DXF`"]
+    DXF parsing`"]
     GEOJSON["`**GeoJSON**
-    Load features`"]
+    Feature input`"]
     CRS["`**Proj4js**
     CRS · reproject`"]
     MAP["`**OpenLayers**
     Map · draw · inspect`"]
-    QA["`**Turf.js**
-    Geometry QA · fallback predicates`"]
-    QAREPORT["`**QA report**
-    Errors · warnings · locate`"]
 
-    GOVMAP["`**GOVMAP WFS**
+    QA["`**Turf.js**
+    Geometry QA · fallback`"]
+    GEOS["`**GEOS WASM**
+    Prepare · intersect`"]
+    GOV["`**GOVMAP WFS**
     Discover · query`"]
     XPLAN["`**XPLAN ArcGIS REST**
     Discover · query`"]
-    GEOS["`**GEOS WASM**
-    Prepare · intersect`"]
-    RESULTS["`**Intersection report**
-    List · highlight · zoom`"]
-    PRINT["`**Print output**
-    Title · legend · PDF`"]
 
-    OPENFREEMAP["`**OpenFreeMap**
+    BASE["`**OpenFreeMap**
     Basemap tiles`"]
-    OLMAPBOX["`**ol-mapbox-style**
+    STYLE["`**ol-mapbox-style**
     Apply map style`"]
-    NOMINATIM["`**Nominatim**
+    SEARCH["`**Nominatim**
     Place search`"]
 
-    APP --> INPUT
-    INPUT --> SHP
-    INPUT --> DXF
-    INPUT --> GEOJSON
-    SHP --> CRS
-    DXF --> CRS
-    GEOJSON --> CRS
-    CRS --> MAP
-    INPUT -. Draw .-> MAP
+    OUTPUT["`**HTML · CSS · JavaScript**
+    Reports · results · PDF`"]
 
-    MAP --> QA --> QAREPORT
-    QAREPORT --> GOVMAP
-    QAREPORT --> XPLAN
+    APP --> SHP --> CRS
+    APP --> DXF --> CRS
+    APP --> GEOJSON --> CRS
+    APP --> MAP
+    CRS --> MAP
+
+    MAP --> QA --> OUTPUT
     MAP --> GEOS
-    GOVMAP --> GEOS
+    GOV --> GEOS
     XPLAN --> GEOS
-    GEOS --> RESULTS --> PRINT
+    GEOS --> OUTPUT
     GEOS -. fallback .-> QA
 
-    OPENFREEMAP --> OLMAPBOX --> MAP
-    NOMINATIM --> MAP
+    BASE --> STYLE --> MAP
+    SEARCH --> MAP
 ```
 
 *Supported input: Shapefile (ZIP with PRJ), DXF and GeoJSON; features can also be drawn directly on the map.*
