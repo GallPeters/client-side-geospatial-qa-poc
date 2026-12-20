@@ -1,12 +1,12 @@
-# ![TerraCheck icon](./terracheck-icon.png) TerraCheck
+# <img src="./terracheck-icon.png" width="20" height="20" alt="" /> TerraCheck
 
-**[TerraCheck](https://gallpeters.github.io/client-side-geospatial-qa-poc/)** is a browser-based GIS app for importing or drawing spatial data, checking geometry quality, and analysing intersections with public GOVMAP and XPLAN layers. [Open the app](https://gallpeters.github.io/client-side-geospatial-qa-poc/).
+**[TerraCheck](https://gallpeters.github.io/client-side-geospatial-qa-poc/)** is a browser-based GIS app for importing or drawing spatial data, checking geometry quality, and finding intersections with public GOVMAP and XPLAN layers. View a [sample print result (PDF)](./terracheck-print-result.pdf).
 
 ## Screenshots
 
-| Workspace | Intersection results |
-|:---:|:---:|
-| ![TerraCheck workspace](https://github.com/user-attachments/assets/9ca87e00-ee69-4ce3-b5cd-5d6ae9e85783) | ![TerraCheck intersection results](https://github.com/user-attachments/assets/7d45d840-386f-43b6-be93-6ad951214f9f) |
+<img src="https://github.com/user-attachments/assets/9ca87e00-ee69-4ce3-b5cd-5d6ae9e85783" alt="TerraCheck workspace" width="100%" />
+
+<img src="https://github.com/user-attachments/assets/7d45d840-386f-43b6-be93-6ad951214f9f" alt="TerraCheck intersection results" width="75%" />
 
 ## Tech stack
 
@@ -21,8 +21,23 @@
 - **[OpenFreeMap](https://openfreemap.org/) · [Nominatim](https://nominatim.org/)** — basemap and place search.
 - **[GOVMAP WFS](https://www.govmap.gov.il/api/data/mapi/wfs) · [XPLAN ArcGIS REST](https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer)** — public planning layers.
 
-## Workflow architecture
+## Workflow
 
-![TerraCheck workflow architecture](./terracheck-workflow.png)
+```mermaid
+flowchart TD
+    A["<b>Input</b><br/>Upload · draw"] --> B["<b>Import</b><br/>Shapefile · DXF · GeoJSON"]
+    B --> C["<b>Proj4js</b><br/>CRS · reproject"]
+    C --> D["<b>OpenLayers</b><br/>Map · draw · inspect"]
+    D --> E["<b>Turf.js</b><br/>Geometry QA"]
+    E --> F["<b>QA report</b><br/>Errors · warnings · locate"]
+    F --> G["<b>GOVMAP WFS · XPLAN REST</b><br/>Discover · select · query"]
+    G --> H["<b>GEOS WASM</b><br/>Prepare · intersect"]
+    H --> I["<b>Intersection report</b><br/>List · highlight · zoom"]
+    I --> J["<b>Print</b><br/>Title · legend · PDF"]
+    A --> D
+    D --> H
+    BASE["<b>OpenFreeMap</b><br/>Basemap"] -.-> D
+    SEARCH["<b>Nominatim</b><br/>Place search"] -.-> D
+```
 
 *Supported input: Shapefile (ZIP with PRJ), DXF and GeoJSON; features can also be drawn directly on the map.*
