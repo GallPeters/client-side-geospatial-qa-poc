@@ -827,7 +827,7 @@ html,body{height:100%;height:100dvh}
     // ── Input plumbing: results reset, input replacement, source selector, file picker / drag-drop, DXF CRS prompt ──
     function clearIntersectionResults(silent=false){
       for(const id of intersectionLayerIds){const item=layers.get(id);if(!item)continue;map.removeLayer(item.layer);layers.delete(id);}
-      intersectionLayerIds.clear();intersectionRecords=[];intersectionCompletedInputId=null;
+      intersectionLayerIds.clear();intersectionRecords=[];intersectionCompletedInputId=null;lastResult=null;
       $('intersectionReport').innerHTML='';clearSelection();$('clearSelection').disabled=true;
       updatePrintLegend();refreshWizardNav();
       if(!silent)toast('תוצאות החיתוך נוקו.');
@@ -1256,7 +1256,7 @@ html,body{height:100%;height:100dvh}
     // ── layer-registry.yaml → provider/service/layer tree + flat definitions used by the analysis engine ──
     function buildRegistry(doc){
       if(!doc||!Array.isArray(doc.providers))throw new Error('מבנה קובץ הרישום אינו תקין (חסר providers).');
-      registry.defs.clear();registry.order=[];registry.generated=doc.generated||'';
+      registry.defs.clear();registry.order=[];registry.generated=doc.generated||'';registry.sourceSha256=doc.source_sha256||null;
       registry.providers=doc.providers.map(p=>{
         const providerName=p.name||p.id;
         const pnode={nid:`p:${p.id}`,kind:'provider',name:providerName,level:p.level,children:[]};
@@ -2474,6 +2474,69 @@ self.onmessage=async({data})=>{
       const extent=feature.getGeometry().getExtent();map.getView().fit(extent,{padding:viewFitPadding(110,90),duration:380,maxZoom:19});
       const coordinate=ol.extent.getCenter(extent);showFeaturePopup(feature,coordinate);
     });
+    // ═════════════════════════════════════════════════════════════════════════
+    //  Integration contract with the host website (see README → "Integration contract")
+    //  When a check ends, the page publishes ONE result object:
+    //    • window event        'terracheck:result'   (event.detail = result)
+    //    • window.TerraCheck.getResult()              (latest result, or null)
+    //    • postMessage to the parent window when embedded in an iframe loaded with ?parentOrigin=<origin>
+    // ═════════════════════════════════════════════════════════════════════════
+    const RESULT_SCHEMA_VERSION=1;
+    let lastResult=null;
+    const wktNumber=n=>String(Number(n.toFixed(9)));
+    const wktPositions=list=>list.map(p=>`${wktNumber(p[0])} ${wktNumber(p[1])}`).join(', ');
+    const wktRings=rings=>rings.map(ring=>`(${wktPositions(ring)})`).join(', ');
+    function geometryToWkt(g){
+      if(!g)return 'GEOMETRYCOLLECTION EMPTY';
+      const c=g.coordinates;
+      switch(g.type){
+        case 'Point':return c?.length?`POINT (${wktPositions([c])})`:'POINT EMPTY';
+        case 'MultiPoint':return c?.length?`MULTIPOINT (${c.map(p=>`(${wktPositions([p])})`).join(', ')})`:'MULTIPOINT EMPTY';
+        case 'LineString':return c?.length?`LINESTRING (${wktPositions(c)})`:'LINESTRING EMPTY';
+        case 'MultiLineString':return c?.length?`MULTILINESTRING (${wktRings(c)})`:'MULTILINESTRING EMPTY';
+        case 'Polygon':return c?.length?`POLYGON (${wktRings(c)})`:'POLYGON EMPTY';
+        case 'MultiPolygon':return c?.length?`MULTIPOLYGON (${c.map(poly=>`(${wktRings(poly)})`).join(', ')})`:'MULTIPOLYGON EMPTY';
+        case 'GeometryCollection':return g.geometries?.length?`GEOMETRYCOLLECTION (${g.geometries.map(geometryToWkt).join(', ')})`:'GEOMETRYCOLLECTION EMPTY';
+        default:throw new Error(`Unsupported geometry type: ${g.type}`);
+      }
+    }
+    // The whole input as ONE geometry: a single feature keeps its type; several features become a GEOMETRYCOLLECTION.
+    function inputGeometry(item){
+      const geometries=item.geojson.features.map(feature=>feature.geometry).filter(Boolean);
+      return geometries.length===1?geometries[0]:{type:'GeometryCollection',geometries};
+    }
+    function buildCheckResult({input,status,loaded,layerErrors,layerWarnings,inputWarnings,checkedKeys}){
+      const geometry=inputGeometry(input),providers=new Map();
+      for(const item of loaded){
+        const def=remoteDefinitionFor(item.serviceKey,item);if(!def)continue;
+        if(!providers.has(def.provider))providers.set(def.provider,{providerId:def.provider,providerName:def.providerName,layers:[]});
+        providers.get(def.provider).layers.push({layerKey:def.key,layerId:String(def.typeName??def.layerId),layerName:def.name,serviceId:def.serviceId,serviceName:def.serviceName,featureCount:item.geojson.features.length});
+      }
+      const order=key=>registry.order.indexOf(key);
+      const providerList=[...providers.values()].map(p=>({...p,layers:p.layers.sort((a,b)=>order(a.layerKey)-order(b.layerKey))}))
+        .sort((a,b)=>order(a.layers[0].layerKey)-order(b.layers[0].layerKey));
+      return {
+        schemaVersion:RESULT_SCHEMA_VERSION,
+        status,                                            // 'complete' | 'partial' | 'failed'
+        checkedAt:new Date().toISOString(),
+        input:{name:input.name,source:input.kind,featureCount:input.geojson.features.length,crs:'EPSG:4326',wkt:geometryToWkt(geometry),geojson:geometry},
+        intersections:providerList,
+        summary:{layersChecked:checkedKeys.length,layersIntersecting:loaded.length,providersIntersecting:providerList.length,layersFailed:layerErrors.length},
+        checkedLayerKeys:checkedKeys.slice(),
+        errors:layerErrors,
+        warnings:[...inputWarnings.map(message=>({layerKey:null,message})),...layerWarnings],
+        registry:{generated:registry.generated||null,sourceSha256:registry.sourceSha256||null}
+      };
+    }
+    const PARENT_ORIGIN=new URLSearchParams(location.search).get('parentOrigin');
+    function publishCheckResult(result){
+      lastResult=result;
+      window.dispatchEvent(new CustomEvent('terracheck:result',{detail:result}));
+      if(PARENT_ORIGIN&&window.parent!==window){
+        try{window.parent.postMessage({type:'terracheck:result',result},PARENT_ORIGIN);}catch(error){console.warn('postMessage to the host page failed:',error);}
+      }
+    }
+    window.TerraCheck=Object.freeze({schemaVersion:RESULT_SCHEMA_VERSION,getResult:()=>lastResult,toWkt:geometryToWkt});
     // Worker pool: at most LAYER_CONCURRENCY layers are in flight; each finished layer is reported immediately
     // through onLayerComplete(def, intersectingFeatures, item, index, note) so the UI never waits for the slowest server.
     async function runIntersectionChecks({keys,bbox,spatialFilter,onLayerComplete,onLayerError,onProgress}){
@@ -2504,7 +2567,7 @@ self.onmessage=async({data})=>{
       const button=$('applyIntersects');setBusy(button,true,'טוען…');
       clearIntersectionResults(true);setWizardStep(4);
       const spatialFilter={features:active.geojson.features,operation:'Intersects',originalOperation:'intersects',remoteIsSource:false,geos:null,pool:null,runId:++geosRunSerial};
-      const loaded=[],errors=[],notes=[];let progress={done:0,total:chosen.length},summary=null,aborted=false,finished=false;
+      const loaded=[],errors=[],notes=[],layerErrors=[],layerWarnings=[];let progress={done:0,total:chosen.length},summary=null,aborted=false,finished=false;
       const inputWarnings=()=>{
         const i=spatialFilter.geos?.issues(),out=[];if(!i)return out;
         if(i.failed)out.push(`אזהרה · קלט: ${i.failed.toLocaleString('he-IL')} מתוך ${i.total.toLocaleString('he-IL')} גאומטריות קלט לא ניתנו להמרה ולא נבדקו – התוצאה חלקית (למשל: ${i.failedSample.join(', ')}).`);
@@ -2540,7 +2603,7 @@ self.onmessage=async({data})=>{
         summary=await runIntersectionChecks({
           keys:chosen,bbox,spatialFilter,
           onLayerComplete:(def,features,item,index,note)=>{
-            if(note)notes.push(`אזהרה · ${def.name}: ${note}`);
+            if(note){notes.push(`אזהרה · ${def.name}: ${note}`);layerWarnings.push({providerId:def.provider,layerKey:def.key,layerName:def.name,message:note});}
             if(!item)return;
             item.kind='INTERSECTION';item.intersectionResult=true;item.layer.set('intersectionResult',true);
             const color=defaultRemoteColor(def);item.color=color;item.layer.setStyle(resultStyle(color));
@@ -2548,7 +2611,10 @@ self.onmessage=async({data})=>{
             loaded.push(item);loaded.sort((a,b)=>a.layer.getZIndex()-b.layer.getZIndex());
             updatePrintLegend();
           },
-          onLayerError:(def,error)=>{errors.push(`${def.providerName?`${def.providerName} · `:''}${def.name}: ${error?.message||error}`);},
+          onLayerError:(def,error)=>{
+            errors.push(`${def.providerName?`${def.providerName} · `:''}${def.name}: ${error?.message||error}`);
+            layerErrors.push({providerId:def.provider||null,layerKey:def.key||null,layerName:def.name,message:String(error?.message||error)});
+          },
           onProgress:(done,total)=>{progress={done,total};if(button.lastChild)button.lastChild.nodeValue=`בודק ${done}/${total}…`;refresh();}
         });
         intersectionCompletedInputId=active.id;refreshWizardNav();updatePrintLegend();
@@ -2563,6 +2629,11 @@ self.onmessage=async({data})=>{
         spatialFilter.geos?.dispose();                    // frees every GEOS geometry + prepared geometry
         spatialFilter.pool?.dispose(spatialFilter.runId); // … and the copies prepared inside the workers
         progress={done:progress.total,total:progress.total,aborted};renderNow();
+        try{
+          const inputIssues=inputWarnings();
+          const partial=layerErrors.length>0||layerWarnings.length>0||(spatialFilter.geos?.issues().failed||0)>0;
+          publishCheckResult(buildCheckResult({input:active,status:aborted?'failed':partial?'partial':'complete',loaded,layerErrors:aborted?[...layerErrors,{providerId:null,layerKey:null,layerName:null,message:errors.at(-1)||'הבדיקה נכשלה'}]:layerErrors,layerWarnings,inputWarnings:inputIssues,checkedKeys:chosen}));
+        }catch(error){console.error('Could not publish the check result:',error);}
         setBusy(button,false);updateRemoteSelectionState();$('clearSelection').disabled=!loaded.length;
       }
     });
