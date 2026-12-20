@@ -559,7 +559,7 @@ html,body{height:100%;height:100dvh}
       }))};
       item.source.clear(true);item.source.addFeatures(buildMapFeatures(normalized));item.geojson=normalized;Object.assign(item,metadata);refreshLayerUI();return item;
     }
-    function removeLayer(id){
+    function removeLayer(id,quiet=false){
       const item=layers.get(id);if(!item)return;
       if(item.kind==='DRAWING'){
         if(drawInteraction)map.removeInteraction(drawInteraction);drawInteraction=null;
@@ -568,7 +568,7 @@ html,body{height:100%;height:100dvh}
       }
       map.removeLayer(item.layer);layers.delete(id);highlightSource.clear();
       if(lastLocalLayerId===id){const remaining=[...layers.values()].filter(isCheckableLayer);lastLocalLayerId=remaining.at(-1)?.id||null;}
-      refreshLayerUI();toast(`השכבה ״${item.name}״ הוסרה.`);
+      refreshLayerUI();if(!quiet)toast(`השכבה ״${item.name}״ הוסרה.`);
     }
     function fitLayer(item){
       if(!item?.source?.getFeatures().length)return;
@@ -678,6 +678,46 @@ html,body{height:100%;height:100dvh}
     $('activeInputColor').addEventListener('input',event=>{
       const item=layers.get(lastLocalLayerId);if(!item)return;
       item.color=event.target.value;item.layer.setStyle(layerStyle(item.color));updatePrintLegend();
+    });
+
+    // ── Input plumbing: results reset, input replacement, source selector, file picker / drag-drop, DXF CRS prompt ──
+    function clearIntersectionResults(silent=false){
+      for(const id of intersectionLayerIds){const item=layers.get(id);if(!item)continue;map.removeLayer(item.layer);layers.delete(id);}
+      intersectionLayerIds.clear();intersectionRecords=[];intersectionCompletedInputId=null;
+      $('intersectionReport').innerHTML='';clearSelection();$('clearSelection').disabled=true;
+      updatePrintLegend();refreshWizardNav();
+      if(!silent)toast('תוצאות החיתוך נוקו.');
+    }
+    // A new drawing / imported file replaces the current input layer (and everything derived from it).
+    function clearActiveInputLayer(){
+      if(drawInteraction)stopDrawing(false);
+      const item=layers.get(lastLocalLayerId);
+      if(!item||!isCheckableLayer(item))return;
+      clearIntersectionResults(true);qcCompletedInputId=null;activeResults=[];$('resultsPanel').classList.remove('show');
+      removeLayer(item.id,true);
+    }
+    // DXF carries no CRS: ask the user (resolves to 'EPSG:xxxx' or null when cancelled). Never guessed.
+    function askDxfCrs(){
+      const dialog=$('crsDialog'),select=$('crsSelect');
+      return new Promise(resolve=>{
+        dialog.addEventListener('close',()=>resolve(dialog.returnValue==='ok'?select.value:null),{once:true});
+        dialog.returnValue='';dialog.showModal();
+      });
+    }
+    $('inputMode').addEventListener('change',event=>{
+      const mode=event.target.value;
+      $('drawingControls').classList.toggle('show',mode==='draw');
+      if(mode!=='draw'&&drawInteraction)stopDrawing(true);
+      if(mode==='upload'){event.target.value='';$('fileInput').click();}
+    });
+    $('fileInput').addEventListener('change',event=>{const files=[...event.target.files];event.target.value='';importFiles(files);});
+    let dragDepth=0;
+    window.addEventListener('dragenter',event=>{if(!event.dataTransfer?.types?.includes('Files'))return;event.preventDefault();dragDepth++;document.body.classList.add('dragging');});
+    window.addEventListener('dragover',event=>{if(event.dataTransfer?.types?.includes('Files'))event.preventDefault();});
+    window.addEventListener('dragleave',()=>{dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)document.body.classList.remove('dragging');});
+    window.addEventListener('drop',event=>{
+      if(!event.dataTransfer?.files?.length)return;
+      event.preventDefault();dragDepth=0;document.body.classList.remove('dragging');importFiles([...event.dataTransfer.files]);
     });
 
     // קובצי ZIP של Shapefile: נדרש קובץ PRJ לכל שכבת SHP כדי שלא לנחש CRS.
