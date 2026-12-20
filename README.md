@@ -29,41 +29,66 @@
 ## Workflow
 
 ```mermaid
-%%{init: {"flowchart": {"htmlLabels": false, "markdownAutoWrap": false, "nodeSpacing": 34, "rankSpacing": 42}, "themeVariables": {"fontSize": "14px"}}}%%
+%%{init: {"flowchart": {"htmlLabels": false, "markdownAutoWrap": false, "nodeSpacing": 30, "rankSpacing": 40}, "themeVariables": {"fontSize": "14px"}}}%%
 flowchart TD
-    FILES["`**Upload**
+    UPLOAD["`**Upload**
     Shapefile · DXF
     GeoJSON`"]
-    PARSE["`**shpjs · dxf-parser**
-    **Proj4js**
-    Parse · reproject`"]
-    MAP["`**OpenLayers**
-    Draw · display
-    Inspect`"]
-    BASE["`**OpenFreeMap**
-    **Nominatim**
-    Basemap · search`"]
+    SHP["`**shpjs · JSZip**
+    Read Shapefile ZIP`"]
+    DXF["`**dxf-parser**
+    Read DXF`"]
+    GEOJSON["`**GeoJSON**
+    Read features`"]
+    PROJ["`**Proj4js**
+    Reproject`"]
 
-    QA["`**Turf.js**
-    Geometry QA`"]
-    REG["`**Layer registry**
+    OFM["`**OpenFreeMap**
+    Basemap tiles`"]
+    STYLE["`**ol-mapbox-style**
+    Render basemap`"]
+    NOM["`**Nominatim**
+    Place search`"]
+    MAP["`**OpenLayers**
+    Map · draw
+    Inspect`"]
+
+    TURF["`**Turf.js**
+    Geometry QA
+    Intersection fallback`"]
+    YAML["`**layer-registry.yaml**
     Providers · layers`"]
-    QUERY["`**WFS · ArcGIS**
+    JSYAML["`**js-yaml**
+    Read registry`"]
+    WFS["`**WFS**
+    Query by extent`"]
+    ARC["`**ArcGIS REST**
     Query by extent`"]
     GEOS["`**GEOS WASM**
-    Exact intersections
-    Turf fallback`"]
-    REPORT["`**Results**
+    Exact intersections`"]
+    RESULTS["`**Results**
     Input first
     By provider`"]
     PRINT["`**Print**
     Map · legend · PDF`"]
 
-    FILES --> PARSE --> MAP
-    BASE --> MAP
-    MAP --> QA
-    REG --> QUERY
-    MAP --> QUERY --> GEOS --> REPORT --> PRINT
+    UPLOAD --> SHP --> PROJ
+    UPLOAD --> DXF --> PROJ
+    UPLOAD --> GEOJSON --> PROJ
+    PROJ --> MAP
+    OFM --> STYLE --> MAP
+    NOM --> MAP
+
+    MAP --> TURF
+    YAML --> JSYAML
+    JSYAML --> WFS
+    JSYAML --> ARC
+    MAP --> WFS
+    MAP --> ARC
+    WFS --> GEOS
+    ARC --> GEOS
+    GEOS -. fallback .-> TURF
+    GEOS --> RESULTS --> PRINT
 ```
 
 
