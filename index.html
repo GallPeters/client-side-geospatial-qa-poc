@@ -377,7 +377,6 @@ html,body{height:100%;height:100dvh}
     ];
     const XPLAN_MAPSERVER = 'https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/Xplan/MapServer';
     const MAX_REMOTE_FEATURES = 12000;
-    const MAX_ANALYSIS_PAIRS = 50000;
     let layerSerial = 0;
     let lastLocalLayerId = null;
     let activeResults = [];
@@ -481,14 +480,13 @@ html,body{height:100%;height:100dvh}
       return new ol.style.Style({fill:new ol.style.Fill({color:`${color}2e`}),stroke:new ol.style.Stroke({color,width:2}),image:new ol.style.Circle({radius:5.5,fill:new ol.style.Fill({color}),stroke:new ol.style.Stroke({color:'#fff',width:1.5})})});
     }
     function parseCrsName(value){
-      const text=String(value||'').toUpperCase();
-      if(!text)return 'EPSG:4326';
+      const text=String(value||'').trim().toUpperCase();
+      if(!text)return 'EPSG:4326';                       // GeoJSON without a crs member: WGS84 per RFC 7946
       if(text.includes('CRS84'))return 'EPSG:4326';
-      const match=text.match(/(?:EPSG(?::|::|\/|%3A)+)(\d{4,6})/i)||text.match(/EPSG[^0-9]*(\d{4,6})/i);
+      const match=text.match(/EPSG:+[\d.]+(?::\d+)?:+(\d{4,6})$/)           // urn:x-ogc:def:crs:EPSG:6.18:3:4326
+        ||text.match(/EPSG\/[\d.]+\/(\d{4,6})$/)                           // http://www.opengis.net/def/crs/EPSG/0/2039
+        ||text.match(/(?:EPSG(?::|::|\/|%3A)+)(\d{4,6})\b/)||text.match(/^EPSG[^0-9]*(\d{4,6})$/);
       if(match)return `EPSG:${match[1]}`;
-      if(/4326/.test(text))return 'EPSG:4326';
-      if(/3857/.test(text))return 'EPSG:3857';
-      if(/2039/.test(text))return 'EPSG:2039';
       throw new Error(`מערכת הצירים המוצהרת אינה נתמכת: ${value}`);
     }
     function geoJSONDeclaredCrs(data){
@@ -683,64 +681,60 @@ html,body{height:100%;height:100dvh}
     });
 
     // קובצי ZIP של Shapefile: נדרש קובץ PRJ לכל שכבת SHP כדי שלא לנחש CRS.
+    // shpjs reprojects from the .prj. A typical Esri "Israeli_TM_Grid" .prj carries no datum shift, which places the data
+    // ~80 m away from where this page puts EPSG:2039 data (GeoJSON, DXF, WFS: EPSG 7-parameter transform). For such files
+    // the shpjs result is converted back to ITM with the .prj's own definition and forward again with the page's definition.
+    function isIsraeliTmPrj(text){
+      const t=String(text||''),num=name=>{const m=t.match(new RegExp(name+'"\\s*,\\s*(-?[\\d.]+)','i'));return m?Number(m[1]):NaN;};
+      return (/transverse[_ ]mercator/i.test(t)&&Math.abs(num('Central_Meridian')-35.2045169444444)<1e-6&&Math.abs(num('Scale_Factor')-1.0000067)<1e-9
+        &&Math.abs(num('False_Easting')-219529.584)<1e-3&&Math.abs(num('False_Northing')-626907.39)<1e-3)||/AUTHORITY\["EPSG"\s*,\s*"2039"\]\s*\]\s*$/i.test(t.trim());
+    }
+    function correctItmShapefile(fc,prjText){
+      let toItm;try{toItm=proj4(prjText);}catch(error){throw new Error('ה-PRJ מתאר רשת ITM אך לא ניתן לפענח אותו כדי להמיר בצורה אמינה. לא בוצע ניחוש.');}
+      const fromItm=proj4('EPSG:2039','EPSG:4326');
+      const fix=c=>{if(typeof c[0]==='number'){const r=fromItm.forward(toItm.forward([c[0],c[1]]));if(!Number.isFinite(r[0])||!Number.isFinite(r[1]))throw new Error('כשל בהמרת ITM.');return r;}return c.map(fix);};
+      const fixGeometry=g=>!g?g:g.type==='GeometryCollection'?{...g,geometries:g.geometries.map(fixGeometry)}:{...g,coordinates:fix(g.coordinates)};
+      return {...fc,features:fc.features.map(f=>({...f,geometry:fixGeometry(f.geometry)}))};
+    }
     async function inspectShapefileZip(file){
       const buffer=await file.arrayBuffer();
       const JSZip=(await loadLib('jszip')).default;const zip=await JSZip.loadAsync(buffer);
       const names=Object.keys(zip.files).filter(name=>!zip.files[name].dir);
       const shpNames=names.filter(name=>/\.shp$/i.test(name));
       if(!shpNames.length)throw new Error('קובץ ZIP אינו מכיל קובץ SHP.');
-      const missing=shpNames.filter(shpName=>!names.some(name=>name.toLowerCase()===shpName.replace(/\.shp$/i,'.prj').toLowerCase()));
+      const prjFor=shpName=>names.find(name=>name.toLowerCase()===shpName.replace(/\.shp$/i,'.prj').toLowerCase());
+      const missing=shpNames.filter(shpName=>!prjFor(shpName));
       if(missing.length)throw new Error(`חסר קובץ PRJ תואם עבור: ${missing.join(', ')}. יש להוסיף PRJ לכל שכבת SHP כדי להמיר CRS באופן אמין.`);
-      return buffer;
+      const prj=new Map();
+      for(const shpName of shpNames)prj.set(shpName.replace(/\.shp$/i,'').toLowerCase(),await zip.files[prjFor(shpName)].async('string'));
+      return {buffer,prj};
     }
-    $('fileInput').addEventListener('change',async event=>{
-      const file=event.target.files?.[0];if(file)await importFiles([file]);event.target.value='';
-    });
-    $('inputMode').addEventListener('change',event=>{
-      const mode=event.target.value;
-      $('drawingControls').classList.toggle('show',mode==='draw');
-      if(mode==='draw'){const active=layers.get(lastLocalLayerId);if(active&&active.kind!=='DRAWING')clearActiveInputLayer();}
-      if(mode==='upload'){$('inputMode').value='';$('fileInput').click();}
-      if(mode!=='draw'&&drawInteraction)stopDrawing(true);
-    });
-    let dragDepth=0;
-    window.addEventListener('dragenter',event=>{if(Array.from(event.dataTransfer?.types||[]).includes('Files')){event.preventDefault();dragDepth++;document.body.classList.add('dragging');}});
-    window.addEventListener('dragover',event=>{if(Array.from(event.dataTransfer?.types||[]).includes('Files'))event.preventDefault();});
-    window.addEventListener('dragleave',event=>{if(Array.from(event.dataTransfer?.types||[]).includes('Files')){dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)document.body.classList.remove('dragging');}});
-    window.addEventListener('drop',async event=>{if(event.dataTransfer?.files?.length){event.preventDefault();dragDepth=0;document.body.classList.remove('dragging');await importFiles([event.dataTransfer.files[0]]);$('inputMode').value='';$('drawingControls').classList.remove('show');}});
 
-    function clearIntersectionResults(removeLayers=true){
-      highlightSource.clear();popupOverlay.setPosition(undefined);$('featurePopup').classList.remove('show');selectedIntersectionFeature=null;
-      if(removeLayers){
-        for(const id of [...intersectionLayerIds]){const item=layers.get(id);if(item){map.removeLayer(item.layer);layers.delete(id);}}
-        intersectionLayerIds.clear();intersectionRecords=[];$('intersectionReport').innerHTML='';$('clearSelection').disabled=true;intersectionCompletedInputId=null;
-      }
-      refreshLayerUI();
+    // Imported data must now be WGS84 degrees. Numbers outside lon/lat range mean the CRS was missing, wrong or not applied
+    // (e.g. an unreadable PRJ). Refuse instead of guessing, drawing the data elsewhere or checking the wrong place.
+    function assertWgs84Range(fc,sourceLabel){
+      let bad=0,total=0,sample=null;
+      const visit=c=>{if(typeof c[0]==='number'){total++;if(!(Math.abs(c[0])<=180&&Math.abs(c[1])<=90)){bad++;sample??=c;}return;}for(const k of c)visit(k);};
+      const walk=g=>{if(!g)return;if(g.type==='GeometryCollection')(g.geometries||[]).forEach(walk);else if(Array.isArray(g.coordinates))visit(g.coordinates);};
+      for(const feature of fc.features)walk(feature.geometry);
+      if(bad)throw new Error(`${bad.toLocaleString('he-IL')} מתוך ${total.toLocaleString('he-IL')} קודקודים ב-${sourceLabel} אינם בטווח מעלות WGS84 (למשל ${sample.slice(0,2).join(', ')}). מערכת הצירים חסרה, שגויה או לא הוחלה; לא בוצע ניחוש. הגדירו CRS מפורש (GeoJSON: חבר crs, Shapefile: קובץ PRJ תקין, DXF: בחירת CRS).`);
     }
-    function clearActiveInputLayer(){
-      if(drawInteraction){map.removeInteraction(drawInteraction);drawInteraction=null;}
-      $('toggleDrawing').textContent='התחלת שרטוט';$('toggleDrawing').classList.remove('primary');$('drawType').disabled=false;
-      if(lastLocalLayerId){const item=layers.get(lastLocalLayerId);if(item&&isCheckableLayer(item)){map.removeLayer(item.layer);layers.delete(item.id);}}
-      drawingSource.clear(true);drawingLayerItem=null;lastLocalLayerId=null;drawFeatureSerial=0;
-      qcCompletedInputId=null;intersectionCompletedInputId=null;
-      $('resultsPanel').classList.remove('show');activeResults=[];
-      clearIntersectionResults(true);
-      setWizardStep(1);
-    }
-    function askDxfCrs(){return new Promise(resolve=>{const dialog=$('crsDialog');dialog.returnValue='';dialog.addEventListener('close',()=>resolve(dialog.returnValue==='ok'?$('crsSelect').value:null),{once:true});dialog.showModal();});}
     async function importFiles(files){
       const file=files[0];if(!file)return;
       const ext=file.name.split('.').pop().toLowerCase();
       try{
         if(ext==='dwg')throw new Error('DWG אינו נתמך. יש לייצא את הקובץ ל-DXF או GeoJSON.');
-        let fc,kind='GEOJSON',name=file.name.replace(/\.[^.]+$/,'');
+        let fc,kind='GEOJSON',name=file.name.replace(/\.[^.]+$/,''),itmCorrected=false;
         if(ext==='zip'){
           toast(`מפענח ${file.name}…`);
-          const buffer=await inspectShapefileZip(file);const shp=(await loadLib('shp')).default;const parsed=await shp(buffer);
+          const {buffer,prj}=await inspectShapefileZip(file);const shp=(await loadLib('shp')).default;let parsed;
+          try{parsed=await shp(buffer);}catch(error){throw new Error(`לא ניתן לפענח את ה-Shapefile או את קובץ ה-PRJ שלו (${error?.message||'שגיאה לא מזוהה'}). לא בוצע ניחוש של מערכת צירים.`);}
           const collections=Array.isArray(parsed)?parsed:(parsed?.type?[parsed]:Object.entries(parsed||{}).map(([fileName,collection])=>({...collection,fileName})));
           const features=[];
           for(const collection of collections){
-            const part=asFeatureCollection(collection);
+            let part=asFeatureCollection(collection);
+            const prjText=prj.get(String(collection.fileName||'').toLowerCase().replace(/\.shp$/i,''))??(prj.size===1?[...prj.values()][0]:undefined);
+            if(prjText&&isIsraeliTmPrj(prjText)){part=correctItmShapefile(part,prjText);itmCorrected=true;}
             for(const feature of part.features)features.push({...feature,properties:{...(feature.properties||{}),_sourceLayer:collection.fileName||''}});
           }
           fc={type:'FeatureCollection',features};kind='SHAPEFILE';
@@ -750,15 +744,18 @@ html,body{height:100%;height:100dvh}
           const crs=/^EPSG:/i.test(raw.trim())?raw.trim().toUpperCase():raw.trim();
           toast(`מפענח ${file.name}…`);
           const {DxfParser}=await loadLib('dxf');const parser=new DxfParser();const drawing=parser.parseSync(await file.text());const converted=dxfToGeoJSON(drawing,crs);
-          fc=converted.fc;kind='DXF';if(converted.skipped)toast(`${converted.skipped} ישויות DXF לא נתמכות דולגו.`,4500);
+          fc=converted.fc;kind='DXF';
+          const unitNote=(converted.units!==undefined&&![0,6].includes(Number(converted.units))&&crs.toUpperCase()!=='EPSG:4326')?` DXF מצהיר על יחידות שאינן מטרים ($INSUNITS=${converted.units}) – ודאו שהן תואמות למערכת הצירים שנבחרה.`:'';
+          if(converted.skipped||unitNote)toast(`${converted.skipped?`${converted.skipped} ישויות DXF לא נתמכות או עם קואורדינטות לא תקינות דולגו.`:''}${unitNote}`,7000);
         }else if(ext==='geojson'||ext==='json'){
           const data=JSON.parse(await file.text());fc=transformFeatureCollection(data,geoJSONDeclaredCrs(data));kind='GEOJSON';
         }else throw new Error('סוג קובץ לא נתמך.');
         if(!fc?.features?.length)throw new Error('לא נמצאו ישויות בקובץ.');
+        assertWgs84Range(fc,kind==='SHAPEFILE'?'Shapefile':kind==='DXF'?'DXF':'GeoJSON');
         clearActiveInputLayer();
         const item=addGeoJSONLayer(fc,name,kind);
         $('inputMode').value='';$('drawingControls').classList.remove('show');
-        toast(`נטענו ${item.geojson.features.length.toLocaleString('he-IL')} ישויות.`);
+        toast(`נטענו ${item.geojson.features.length.toLocaleString('he-IL')} ישויות.${itmCorrected?' ה-Shapefile ב-ITM הומר לפי הגדרת EPSG:2039 של האפליקציה (כולל המרת datum).':''}`,itmCorrected?6000:3500);
       }catch(error){console.error('Import error:',error);toast(`הייבוא נכשל: ${error.message||error}`,6500);}
     }
 
@@ -793,7 +790,7 @@ html,body{height:100%;height:100dvh}
           for(let step=1;step<=steps;step++){
             if(closed&&i===segmentCount-1&&step===steps)continue;
             const angle=start+theta*step/steps;
-            const p=transform({x:cx+radius*Math.cos(angle),y:cy+radius*Math.sin(angle)});if(p)output.push(p);
+            const p=transform({x:cx+radius*Math.cos(angle),y:cy+radius*Math.sin(angle)});if(!p)return [];output.push(p);
           }
           if(!closed&&(!output.length||!same(output[output.length-1],tb)))output.push(tb);
         }
@@ -820,14 +817,14 @@ html,body{height:100%;height:100dvh}
             let start=type==='CIRCLE'?0:Number(entity.startAngle||0),end=type==='CIRCLE'?Math.PI*2:Number(entity.endAngle||0);
             if(type==='ARC'&&end<start)end+=Math.PI*2;
             const steps=type==='CIRCLE'?72:Math.max(2,Math.ceil((end-start)/(Math.PI/36)));const points=[];
-            for(let i=0;i<=steps;i++){const angle=start+(end-start)*i/steps;const p=transform({x:Number(center.x)+radius*Math.cos(angle),y:Number(center.y)+radius*Math.sin(angle)});if(p)points.push(p);}
+            for(let i=0;i<=steps;i++){const angle=start+(end-start)*i/steps;const p=transform({x:Number(center.x)+radius*Math.cos(angle),y:Number(center.y)+radius*Math.sin(angle)});if(!p){points.length=0;break;}points.push(p);}
             if(type==='CIRCLE'&&points.length>=4)geometry={type:'Polygon',coordinates:[points]};else if(type==='ARC'&&points.length>=2)geometry={type:'LineString',coordinates:points};
           }
         }
         if(geometry)features.push({type:'Feature',properties:{סוג_ישות:type,שכבת_CAD:entity.layer||'0',מזהה_CAD:entity.handle||''},geometry});else skipped++;
       }
       if(!features.length)throw new Error('לא נמצאו ישויות DXF נתמכות. טקסט, בלוקים, SOLID, ישויות תלת־ממד וישויות SPLINE ללא Fit Points אינם מומרים.');
-      return {fc:{type:'FeatureCollection',features},skipped};
+      return {fc:{type:'FeatureCollection',features},skipped,units:drawing.header?.['$INSUNITS']};
     }
 
     // בדיקות גאומטריה: תקינות קואורדינטות, טבעות, כפילויות, חיתוכים עצמיים ומדידות.
@@ -1089,7 +1086,8 @@ html,body{height:100%;height:100dvh}
         try{const b=turf.bbox(feature);if(b.every(Number.isFinite)&&b[0]<=b[2]&&b[1]<=b[3])boxes.push(b);}catch{}
       }
       if(!boxes.length)throw new Error(`לא ניתן לחשב תחום תקין לשכבה ${item.name}.`);
-      const bbox=[Math.min(...boxes.map(b=>b[0])),Math.min(...boxes.map(b=>b[1])),Math.max(...boxes.map(b=>b[2])),Math.max(...boxes.map(b=>b[3]))];
+      const bbox=[Infinity,Infinity,-Infinity,-Infinity];   // plain loop: Math.min(...array) throws RangeError on very large inputs
+      for(const b of boxes){if(b[0]<bbox[0])bbox[0]=b[0];if(b[1]<bbox[1])bbox[1]=b[1];if(b[2]>bbox[2])bbox[2]=b[2];if(b[3]>bbox[3])bbox[3]=b[3];}
       return padBbox(bbox);
     }
     function bboxCovers(outer,inner){return !!outer&&outer[0]<=inner[0]&&outer[1]<=inner[1]&&outer[2]>=inner[2]&&outer[3]>=inner[3];}
@@ -1097,7 +1095,9 @@ html,body{height:100%;height:100dvh}
       const fc=asFeatureCollection(data);
       const declared=data?.crs?.properties?.name||data?.crs?.name||'';
       const sourceCrs=declared?parseCrsName(declared):requestedCrs;
-      return transformFeatureCollection(fc,sourceCrs);
+      const out=transformFeatureCollection(fc,sourceCrs);
+      assertWgs84Range(out,'תשובת השירות');   // ensures a mislabelled / undeclared CRS cannot produce a silent "0 intersections"
+      return out;
     }
     function xmlEscape(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[char]));}
     function fnv1a(value){let hash=2166136261;for(let i=0;i<value.length;i++){hash^=value.charCodeAt(i);hash=Math.imul(hash,16777619);}return (hash>>>0).toString(16);}
@@ -1146,19 +1146,33 @@ html,body{height:100%;height:100dvh}
       const visit=c=>{if(typeof c[0]==='number'){const t=c[0];c[0]=c[1];c[1]=t;return;}for(const child of c)visit(child);};
       if(geometry.coordinates)visit(geometry.coordinates);
     }
-    // Decide what coordinates a WFS response really contains, whatever srsName/crs member claims.
-    // ITM (EPSG:2039) easting ≈ 100–300 k and northing ≈ 350–850 k; Gaza/Negev edges are allowed for.
-    function sniffCoordinateSystem(features,requested='EPSG:2039'){
+    // CRS resolution for WFS responses. The declared CRS (GeoJSON `crs` member / GML srsName) wins; coordinates are only
+    // used to VERIFY it (and to undo a [North,East] axis flip of ITM). Nothing is guessed: if the numbers do not fit the
+    // declared — or, when nothing is declared, the requested — system, the response is rejected.
+    const CRS_WINDOWS={                       // generous Israel-region windows for the systems this page can reproject
+      'EPSG:2039':{x:[0,400000],y:[250000,900000]},
+      'EPSG:3857':{x:[3.3e6,4.5e6],y:[3.0e6,4.4e6]},
+      'EPSG:4326':{x:[30,40],y:[26,36]}
+    };
+    const fitsWindow=(code,a,b)=>{const w=CRS_WINDOWS[code];return !!w&&a>=w.x[0]&&a<=w.x[1]&&b>=w.y[0]&&b<=w.y[1];};
+    function resolveResponseCrs(features,declaredRaw,requested='EPSG:2039'){
+      let declared=null;
+      if(declaredRaw){
+        try{declared=parseCrsName(declaredRaw);}catch{throw new Error(`התשובה הצהירה על מערכת צירים שאינה נתמכת: ${declaredRaw}`);}
+        if(!CRS_WINDOWS[declared])throw new Error(`מערכת הצירים ${declared} אינה נתמכת בבדיקת החיתוך.`);
+      }
       let p=null;for(const f of features){p=firstPosition(f.geometry);if(p)break;}
-      if(!p)return {code:requested,swap:false};
+      if(!p)return {code:declared||requested,swap:false,basis:declared?'declared':'requested'};
       const [a,b]=p;
-      const itm=(x,y)=>x>=0&&x<=400000&&y>=250000&&y<=900000;
-      if(itm(a,b))return {code:'EPSG:2039',swap:false};
-      if(itm(b,a))return {code:'EPSG:2039',swap:true};          // [North, East] — flipped axis order
-      if(Math.abs(a)>1e6||Math.abs(b)>1e6)return {code:'EPSG:3857',swap:false};
-      if(a>=26&&a<=36&&b>=33&&b<=38)return {code:'EPSG:4326',swap:true};   // lat,lon
-      if(Math.abs(a)<=180&&Math.abs(b)<=90)return {code:'EPSG:4326',swap:false};
-      return {code:requested,swap:false};
+      // only ITM gets an axis-flip correction: its easting/northing ranges cannot be confused with each other
+      const attempt=(code,basis)=>fitsWindow(code,a,b)?{code,swap:false,basis}:(code==='EPSG:2039'&&fitsWindow(code,b,a)?{code,swap:true,basis}:null);
+      if(declared){
+        const r=attempt(declared,'declared');if(r)return r;
+        throw new Error(`הקואורדינטות בתשובה אינן תואמות למערכת הצירים שהוצהרה (${declared}).`);
+      }
+      const r=attempt(requested,'requested')||(requested!=='EPSG:4326'?attempt('EPSG:4326','geojson-default'):null);   // RFC 7946 default
+      if(r)return r;
+      throw new Error('לא ניתן לקבוע את מערכת הצירים של התשובה: היא לא הוצהרה והקואורדינטות אינן תואמות לבקשה.');
     }
     const projCache=new Map();
     function projForward(from,to){
@@ -1185,28 +1199,38 @@ html,body{height:100%;height:100dvh}
       if(!box.every(Number.isFinite))throw new Error(`לא ניתן להמיר את תחום הבדיקה ל-${code}.`);
       return box;
     }
-    // Defensive geometry cleaning before handing coordinates to WebAssembly (a bad ring can trap the whole module).
+    // Strict cleaning before handing coordinates to WebAssembly (a malformed ring can trap the whole module).
+    // Coordinates are only normalised to XY and unclosed rings are closed (counted in report.closedRings). Anything that
+    // would require DROPPING data — a bad ring, hole, part or vertex — rejects the WHOLE geometry (null), so the engine
+    // never tests a different shape than the source. Callers must treat null as "could not be verified".
+    const isEmptyGeometry=g=>!g||(g.type==='GeometryCollection'?!(g.geometries||[]).length:!Array.isArray(g.coordinates)||!g.coordinates.length);
     const cleanPos=p=>Array.isArray(p)&&Number.isFinite(p[0])&&Number.isFinite(p[1])?[p[0],p[1]]:null;
-    function cleanLine(c,min){const out=[];for(const p of c||[]){const q=cleanPos(p);if(q)out.push(q);}return out.length>=min?out:null;}
-    function cleanRing(c){
+    function cleanLine(c,min){const out=[];for(const p of c||[]){const q=cleanPos(p);if(!q)return null;out.push(q);}return out.length>=min?out:null;}
+    function cleanRing(c,report){
       const out=cleanLine(c,3);if(!out)return null;
-      const a=out[0],b=out[out.length-1];if(a[0]!==b[0]||a[1]!==b[1])out.push([a[0],a[1]]);
+      const a=out[0],b=out[out.length-1];
+      if(a[0]!==b[0]||a[1]!==b[1]){out.push([a[0],a[1]]);if(report)report.closedRings++;}
       return out.length>=4?out:null;
     }
-    function cleanPolygon(c){
-      const rings=[];
-      for(let i=0;i<(c||[]).length;i++){const ring=cleanRing(c[i]);if(ring)rings.push(ring);else if(i===0)return null;}
-      return rings.length?rings:null;
+    function cleanPolygon(c,report){
+      if(!Array.isArray(c)||!c.length)return null;
+      const rings=[];for(const r of c){const ring=cleanRing(r,report);if(!ring)return null;rings.push(ring);}
+      return rings;
     }
-    function cleanGeometry(g){
+    function cleanMulti(list,cleaner){
+      if(!Array.isArray(list)||!list.length)return null;
+      const out=[];for(const item of list){const q=cleaner(item);if(!q)return null;out.push(q);}
+      return out;
+    }
+    function cleanGeometry(g,report=null){
       switch(g?.type){
         case 'Point':{const p=cleanPos(g.coordinates);return p?{type:'Point',coordinates:p}:null;}
-        case 'MultiPoint':{const pts=(g.coordinates||[]).map(cleanPos).filter(Boolean);return pts.length?{type:'MultiPoint',coordinates:pts}:null;}
+        case 'MultiPoint':{const c=cleanMulti(g.coordinates,cleanPos);return c?{type:'MultiPoint',coordinates:c}:null;}
         case 'LineString':{const l=cleanLine(g.coordinates,2);return l?{type:'LineString',coordinates:l}:null;}
-        case 'MultiLineString':{const ls=(g.coordinates||[]).map(l=>cleanLine(l,2)).filter(Boolean);return ls.length?{type:'MultiLineString',coordinates:ls}:null;}
-        case 'Polygon':{const p=cleanPolygon(g.coordinates);return p?{type:'Polygon',coordinates:p}:null;}
-        case 'MultiPolygon':{const ps=(g.coordinates||[]).map(cleanPolygon).filter(Boolean);return ps.length?{type:'MultiPolygon',coordinates:ps}:null;}
-        case 'GeometryCollection':{const gs=(g.geometries||[]).map(cleanGeometry).filter(Boolean);return gs.length?{type:'GeometryCollection',geometries:gs}:null;}
+        case 'MultiLineString':{const c=cleanMulti(g.coordinates,l=>cleanLine(l,2));return c?{type:'MultiLineString',coordinates:c}:null;}
+        case 'Polygon':{const c=cleanPolygon(g.coordinates,report);return c?{type:'Polygon',coordinates:c}:null;}
+        case 'MultiPolygon':{const c=cleanMulti(g.coordinates,poly=>cleanPolygon(poly,report));return c?{type:'MultiPolygon',coordinates:c}:null;}
+        case 'GeometryCollection':{const c=cleanMulti(g.geometries,child=>cleanGeometry(child,report));return c?{type:'GeometryCollection',geometries:c}:null;}
         default:return null;
       }
     }
@@ -1222,21 +1246,47 @@ html,body{height:100%;height:100dvh}
     }
     // The input geometry is converted to GEOS and prepared ONCE per coordinate system, then reused for
     // every candidate of every layer. Call dispose() when the whole run is over.
+    // issues() reports input geometries that could not be used (failed) or had to be repaired with GEOSMakeValid (repaired);
+    // filter() refuses to answer at all when no input geometry is usable, so "0 intersections" can never hide a failure.
+    // Uniform grid over the prepared input items: a candidate is only tested against the items whose extents share a
+    // cell with it (instead of every input item). Items spanning many cells go to a 'wide' list that is always checked.
+    function buildItemGrid(items,extent){
+      const n=items.length;if(n<=16)return null;
+      const side=Math.max(1,Math.min(256,Math.ceil(Math.sqrt(n)))),w=(extent[2]-extent[0])||1e-9,h=(extent[3]-extent[1])||1e-9,cw=w/side,ch=h/side;
+      const cells=new Array(side*side),wide=[],cl=(v,o,s)=>Math.max(0,Math.min(side-1,Math.floor((v-o)/s)));
+      const maxCells=Math.max(4,side*side/16);
+      for(const item of items){
+        const x0=cl(item.ext[0],extent[0],cw),x1=cl(item.ext[2],extent[0],cw),y0=cl(item.ext[1],extent[1],ch),y1=cl(item.ext[3],extent[1],ch);
+        if((x1-x0+1)*(y1-y0+1)>maxCells){wide.push(item);continue;}
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){(cells[y*side+x]??=[]).push(item);}
+      }
+      const stamp=new Map();let query=0;
+      return {query(ext){
+        const x0=cl(ext[0],extent[0],cw),x1=cl(ext[2],extent[0],cw),y0=cl(ext[1],extent[1],ch),y1=cl(ext[3],extent[1],ch);
+        const out=wide.slice();query++;
+        for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const list=cells[y*side+x];if(!list)continue;for(const item of list){if(stamp.get(item)===query)continue;stamp.set(item,query);out.push(item);}}
+        return out;
+      }};
+    }
     function createIntersectContext(runtime,inputFeatures){
-      const {geos,toGeos}=runtime,sets=new Map();
-      const geosFrom=geometry=>{const clean=cleanGeometry(geometry);if(!clean)return 0;try{return toGeos(clean,geos)||0;}catch{return 0;}};
+      const {geos,toGeos}=runtime,sets=new Map(),failed=new Set(),repaired=new Set(),report={closedRings:0};
+      const inputs=inputFeatures.map((feature,index)=>({feature,index})).filter(({feature})=>feature?.geometry&&!isEmptyGeometry(feature.geometry));
+      const geosFrom=(geometry,rep)=>{const clean=cleanGeometry(geometry,rep);if(!clean)return 0;try{return toGeos(clean,geos)||0;}catch{return 0;}};
       function setFor(code){
         let set=sets.get(code);if(set)return set;
         set={items:[],extent:[Infinity,Infinity,-Infinity,-Infinity]};sets.set(code,set);
-        for(const feature of inputFeatures){
-          if(!feature?.geometry)continue;
-          let geometry;try{geometry=reprojectGeometry(feature.geometry,'EPSG:4326',code);}catch{continue;}
-          const ext=geometryExtent(geometry);if(!ext)continue;
+        for(const {feature,index} of inputs){
+          let geometry;try{geometry=reprojectGeometry(feature.geometry,'EPSG:4326',code);}catch{failed.add(index);continue;}
+          const ext=geometryExtent(geometry);if(!ext){failed.add(index);continue;}
           let ptr=0,prep=0;
           try{
-            ptr=geosFrom(geometry);if(!ptr)continue;
-            if(geos.GEOSisValid(ptr)!==1){const fixed=geos.GEOSMakeValid(ptr);geos.GEOSGeom_destroy(ptr);ptr=fixed||0;if(!ptr)continue;}
-            prep=geos.GEOSPrepare(ptr);if(!prep)continue;
+            ptr=geosFrom(geometry,code==='EPSG:4326'?report:null);if(!ptr){failed.add(index);continue;}
+            if(geos.GEOSisValid(ptr)!==1){
+              const fixed=geos.GEOSMakeValid(ptr);geos.GEOSGeom_destroy(ptr);ptr=fixed||0;
+              if(!ptr){failed.add(index);continue;}
+              repaired.add(index);
+            }
+            prep=geos.GEOSPrepare(ptr);if(!prep){failed.add(index);continue;}
             set.items.push({ext,ptr,prep});ptr=0;prep=0;            // ownership moved into the set
             set.extent[0]=Math.min(set.extent[0],ext[0]);set.extent[1]=Math.min(set.extent[1],ext[1]);
             set.extent[2]=Math.max(set.extent[2],ext[2]);set.extent[3]=Math.max(set.extent[3],ext[3]);
@@ -1245,31 +1295,40 @@ html,body{height:100%;height:100dvh}
             if(ptr)geos.GEOSGeom_destroy(ptr);
           }
         }
+        set.grid=buildItemGrid(set.items,set.extent);
         return set;
       }
       return {
+        prepare:setFor,
+        issues:()=>({total:inputs.length,failed:failed.size,usable:inputs.length-failed.size,repaired:repaired.size,closedRings:report.closedRings,
+          failedSample:[...failed].slice(0,5).map(i=>featureLabel(inputFeatures[i])),repairedSample:[...repaired].slice(0,5).map(i=>featureLabel(inputFeatures[i]))}),
         // features: GeoJSON features already in coordinate system `code`; returns the ones that truly intersect.
         async filter(features,code){
-          const set=setFor(code),hits=[];let errors=0,skipped=0,sliceStart=performance.now();
-          if(!set.items.length)return {features:hits,errors,skipped};
+          const set=setFor(code),hits=[];let errors=0,unverified=0,closedRings=0,repairedCandidates=0,sliceStart=performance.now();
+          if(!set.items.length)throw new Error('לא ניתן היה להמיר אף גאומטריית קלט לבדיקה, ולכן לא בוצעה בדיקת חיתוך.');
+          const rep={closedRings:0};
           for(let i=0;i<features.length;i++){
             if(performance.now()-sliceStart>25){await yieldToBrowser();sliceStart=performance.now();}
-            const feature=features[i],ext=geometryExtent(feature?.geometry);
-            if(!ext||!boxesIntersect(ext,set.extent))continue;        // stage 1: extent rejection
+            const feature=features[i];
+            if(!feature?.geometry||isEmptyGeometry(feature.geometry))continue;   // nothing to intersect
+            const ext=geometryExtent(feature.geometry);
+            if(!ext){unverified++;hits.push(feature);continue;}                  // unreadable coordinates → keep, flag
+            if(!boxesIntersect(ext,set.extent))continue;                         // stage 1: extent rejection
             let ptr=0,hit=false;
-            try{                                                       // stage 2: exact test on prepared input
-              for(const item of set.items){
+            try{                                                                  // stage 2: exact test on prepared input
+              for(const item of (set.grid?set.grid.query(ext):set.items)){
                 if(!boxesIntersect(ext,item.ext))continue;
-                if(!ptr){ptr=geosFrom(feature.geometry);if(!ptr){skipped++;break;}}
+                if(!ptr){ptr=geosFrom(feature.geometry,rep);if(!ptr){unverified++;hit=true;break;}}   // cannot verify → keep, flag
                 let r=geos.GEOSPreparedIntersects(item.prep,ptr);
-                if(r===2){const fixed=geos.GEOSMakeValid(ptr);if(fixed){geos.GEOSGeom_destroy(ptr);ptr=fixed;r=geos.GEOSPreparedIntersects(item.prep,ptr);}}
-                if(r===2){errors++;hit=true;break;}                    // unverifiable → keep, never silently drop
+                if(r===2){const fixed=geos.GEOSMakeValid(ptr);if(fixed){geos.GEOSGeom_destroy(ptr);ptr=fixed;repairedCandidates++;r=geos.GEOSPreparedIntersects(item.prep,ptr);}}
+                if(r===2){errors++;hit=true;break;}                              // unverifiable → keep, never silently drop
                 if(r===1){hit=true;break;}
               }
             }finally{if(ptr)geos.GEOSGeom_destroy(ptr);}
             if(hit)hits.push(feature);
           }
-          return {features:hits,errors,skipped};
+          closedRings=rep.closedRings;
+          return {features:hits,errors,unverified,closedRings,repairedCandidates};
         },
         dispose(){
           for(const set of sets.values())for(const item of set.items){
@@ -1280,38 +1339,49 @@ html,body{height:100%;height:100dvh}
         }
       };
     }
+    // Returns {features, failed}: a feature that cannot be reprojected is COUNTED, never silently dropped.
     async function toWgs84(features,code){
-      if(code==='EPSG:4326')return features;
-      const out=[];let sliceStart=performance.now();
+      if(code==='EPSG:4326')return {features,failed:0};
+      const out=[];let failed=0,sliceStart=performance.now();
       for(const feature of features){
         if(performance.now()-sliceStart>25){await yieldToBrowser();sliceStart=performance.now();}
         try{out.push({...feature,geometry:reprojectGeometry(feature.geometry,code,'EPSG:4326')});}
-        catch(error){console.warn('ישות לא הומרה ל-WGS84:',featureLabel(feature),error);}
+        catch(error){failed++;console.warn('ישות לא הומרה ל-WGS84:',featureLabel(feature),error);}
       }
-      return out;
+      return {features:out,failed};
     }
     // Candidates are in coordinate system `code`; result is always WGS84 (what the rest of the page uses).
     async function exactIntersectCandidates(candidates,code,spatialFilter,bbox4326){
-      const stats={fetched:candidates.length,errors:0,skipped:0,engine:'geos'};
+      const stats={fetched:candidates.length,errors:0,unverified:0,closedRings:0,reprojectFailed:0,repairedCandidates:0,skipped:0,engine:'geos'};
       if(spatialFilter?.geos){
         const r=await spatialFilter.geos.filter(candidates,code);
-        stats.errors=r.errors;stats.skipped=r.skipped;
-        return {features:await toWgs84(r.features,code),stats};
+        stats.errors=r.errors;stats.unverified=r.unverified;stats.closedRings=r.closedRings;stats.repairedCandidates=r.repairedCandidates;
+        const w=await toWgs84(r.features,code);stats.reprojectFailed=w.failed;
+        return {features:w.features,stats};
       }
       // Fallback when GEOS could not be loaded: extent pre-filter in the source CRS, then the original Turf predicate.
       stats.engine='turf';
       const extent=transformExtentFrom4326(bbox4326,code);
-      const near=candidates.filter(f=>{const e=geometryExtent(f?.geometry);return e&&boxesIntersect(e,extent);});
-      const fc={type:'FeatureCollection',features:await toWgs84(near,code)};
-      const result=await exactFilterRemoteFeatures(fc,spatialFilter,bbox4326);
+      const near=candidates.filter(f=>{
+        if(!f?.geometry||isEmptyGeometry(f.geometry))return false;            // nothing to intersect
+        const e=geometryExtent(f.geometry);if(!e){stats.skipped++;return false;}   // unreadable coordinates: counted, reported below
+        return boxesIntersect(e,extent);
+      });
+      const w=await toWgs84(near,code);stats.reprojectFailed=w.failed;
+      const result=await exactFilterRemoteFeatures({type:'FeatureCollection',features:w.features},spatialFilter,bbox4326);
       return {features:result.features,stats};
     }
 
-    function describeIntersectStats(stats,unverified=false){
-      const notes=[];
-      if(unverified)notes.push('השירות החזיר תשובה ריקה ולא ניתן היה לאמת את פירוש ה-BBOX.');
-      if(stats.errors)notes.push(`${stats.errors.toLocaleString('he-IL')} גאומטריות לא עברו אימות טופולוגי ונכללו בזהירות.`);
-      if(stats.skipped)notes.push(`${stats.skipped.toLocaleString('he-IL')} גאומטריות פגומות דולגו.`);
+    function describeIntersectStats(stats,flags={}){
+      const notes=[],n=v=>v.toLocaleString('he-IL');
+      if(flags.unverified)notes.push('השירות החזיר תשובה ריקה ולא ניתן היה לאמת את פירוש ה-BBOX.');
+      if(flags.incomplete)notes.push(flags.incomplete);
+      if(stats.errors)notes.push(`${n(stats.errors)} גאומטריות לא עברו אימות טופולוגי ונכללו בזהירות.`);
+      if(stats.unverified)notes.push(`${n(stats.unverified)} גאומטריות פגומות לא ניתנות לבדיקה נכללו בזהירות כחיתוך אפשרי.`);
+      if(stats.closedRings)notes.push(`${n(stats.closedRings)} טבעות פוליגון לא סגורות נסגרו אוטומטית.`);
+      if(stats.repairedCandidates)notes.push(`${n(stats.repairedCandidates)} גאומטריות לא תקינות בשכבת השירות תוקנו זמנית (MakeValid) לצורך הבדיקה בלבד; הישות המקורית מוצגת ללא שינוי.`);
+      if(stats.skipped)notes.push(`${n(stats.skipped)} ישויות בשכבת השירות עם קואורדינטות לא קריאות לא נבדקו.`);
+      if(stats.reprojectFailed)notes.push(`${n(stats.reprojectFailed)} ישויות חותכות לא הומרו ל-WGS84 ולכן אינן מוצגות.`);
       if(stats.engine==='turf')notes.push('נעשה שימוש בבדיקת Turf האיטית (מנוע GEOS לא נטען).');
       return notes.join(' ');
     }
@@ -1367,7 +1437,9 @@ html,body{height:100%;height:100dvh}
     }
     const wfsCount=v=>v!==undefined&&v!==null&&v!==''&&v!=='unknown'&&Number.isFinite(Number(v))?Number(v):null;
     function parseGmlFeatures(text){
-      const olFeatures=new ol.format.WFS().readFeatures(text);          // raw coordinates; CRS is sniffed afterwards
+      const doc=new DOMParser().parseFromString(text,'application/xml');
+      if(doc.querySelector('parsererror'))throw new Error('תשובת GML פגומה או קטועה (ייתכן שנחתכה באמצע ההורדה).');
+      const olFeatures=new ol.format.WFS().readFeatures(doc);          // raw coordinates; CRS is sniffed afterwards
       const features=olFeatures.map(feature=>{
         const geometryName=feature.getGeometryName(),properties={...feature.getProperties()};delete properties[geometryName];
         const geometry=feature.getGeometry();
@@ -1375,7 +1447,8 @@ html,body{height:100%;height:100dvh}
         if(feature.getId()!==undefined)out.id=feature.getId();return out;
       });
       const m=text.slice(0,4000).match(/\b(?:numberMatched|numberOfFeatures)="(\d+)"/);
-      return {features,numberMatched:m?Number(m[1]):null};
+      const srs=text.slice(0,20000).match(/\bsrsName="([^"]+)"/);
+      return {features,numberMatched:m?Number(m[1]):null,declaredCrs:srs?srs[1]:null};
     }
     function parseWfsPayload(text){
       const head=text.slice(0,4000);
@@ -1384,11 +1457,12 @@ html,body{height:100%;height:100dvh}
         const problem=data.exceptions?.[0]?.text||data.exceptions?.[0]?.code||data.error?.message||(typeof data.error==='string'?data.error:'');
         if(problem||data.exceptions||data.error)throw new Error(String(problem||'השירות החזיר שגיאה בפורמט JSON.'));
         if(!Array.isArray(data.features))throw new Error('התשובה אינה GeoJSON FeatureCollection.');
-        return {features:data.features.filter(f=>f&&f.type==='Feature'),numberMatched:wfsCount(data.numberMatched??data.totalFeatures)};
+        return {features:data.features.filter(f=>f&&f.type==='Feature'),numberMatched:wfsCount(data.numberMatched??data.totalFeatures),declaredCrs:data.crs?.properties?.name||data.crs?.name||null};
       }
       if(/<\s*(?:[\w.-]+:)?FeatureCollection\b/i.test(head))return parseGmlFeatures(text);   // also covers servers that ignore outputFormat
       throw new Error('התשובה אינה JSON או GML של WFS.');
     }
+    const featureKey=f=>f.id!==undefined&&f.id!==null?`id:${f.id}`:`g:${JSON.stringify(f.properties||{})}|${(geometryExtent(f.geometry)||[]).join(',')}`;
     function wfsLimitError(count){
       const limit=MAX_REMOTE_FEATURES.toLocaleString('he-IL');
       const error=new Error(`${count?`השירות מצא ${count.toLocaleString('he-IL')} ישויות`:`השירות החזיר יותר מ-${limit} ישויות`} – מעל מגבלת הסריקה (${limit}). צמצמו את תחום הקלט.`);
@@ -1436,7 +1510,7 @@ html,body{height:100%;height:100dvh}
       for(const variant of order){
         try{
           const payload=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName});
-          const sniff=sniffCoordinateSystem(payload.features,crs.code);
+          const sniff=resolveResponseCrs(payload.features,payload.declaredCrs,crs.code);
           const fix=list=>{if(sniff.swap)for(const f of list)swapGeometryXY(f.geometry);};
           fix(payload.features);
           const all=payload.features,matched=payload.numberMatched;
@@ -1453,26 +1527,45 @@ html,body{height:100%;height:100dvh}
           // variant that has never produced data on this server is therefore re-checked with an explicit-CRS BBOX.
           if(all.length===0&&!variant.bboxCrs&&!state.trusted.has(variant.id)){unverifiedEmpty=variant;continue;}
           if(matched!==null&&all.length>0&&all.length<matched){          // server capped the page → page through the rest
-            const seen=new Set(all.map(f=>f.id).filter(id=>id!==undefined).map(String)),pageSize=all.length;
+            const seen=new Set(all.map(featureKey)),pageSize=all.length;
             for(let start=all.length;all.length<matched;start=all.length){
               const page=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName,startIndex:start,limit:pageSize});
               fix(page.features);let added=0;
-              for(const f of page.features){const key=f.id!==undefined?String(f.id):null;if(key&&seen.has(key))continue;if(key)seen.add(key);all.push(f);added++;}
+              for(const f of page.features){const key=featureKey(f);if(seen.has(key))continue;seen.add(key);all.push(f);added++;}
               if(!added)break;
               if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(matched);
             }
             if(all.length<matched){const e=new Error(`טעינת השכבה לא הושלמה (${all.length} מתוך ${matched} ישויות).`);e.fatal=true;throw e;}
           }
+          // Completeness. With a total count we page until it is reached (above). Without one a server may have silently capped
+          // the page, so ask for the next page: more features → keep going; empty page → complete; the same page again
+          // (startIndex ignored) or an error → completeness cannot be verified and the user is warned.
+          let incomplete='';
+          if(matched===null&&all.length>0){
+            const seen=new Set(all.map(featureKey));let probeFailed=false,start=all.length;
+            for(let pages=0;;pages++){
+              let page=null;
+              try{page=await wfsFetchPage(def,endpoint,variant,crs,extent,label,{propertyName,startIndex:start,limit:Math.max(all.length,1)});}
+              catch(error){if(error.fatal)throw error;probeFailed=true;break;}
+              fix(page.features);
+              if(!page.features.length)break;                                   // genuine end of data
+              let added=0;for(const f of page.features){const key=featureKey(f);if(seen.has(key))continue;seen.add(key);all.push(f);added++;}
+              if(!added){probeFailed=true;break;}                               // server repeats the same page: startIndex unsupported
+              if(all.length>MAX_REMOTE_FEATURES)throw wfsLimitError(null);
+              start=all.length;
+            }
+            if(probeFailed)incomplete=`השרת לא דיווח על מספר הישויות הכולל ואינו תומך בדפדוף, ולכן לא ניתן לאמת שהתקבלו כל ${all.length.toLocaleString('he-IL')} הישויות. ייתכן שהתוצאות חלקיות.`;
+          }
           if(all.length>0)state.trusted.add(variant.id);
           if(all.length>0||variant.bboxCrs)state.preferred=variant.id;
-          return {features:all,crs:sniff.code,variant:variant.id,numberMatched:matched,unverified:false};
+          return {features:all,crs:sniff.code,variant:variant.id,numberMatched:matched,unverified:false,incomplete};
         }catch(error){
           if(error.fatal)throw error;
           failures.push(`${variant.id}: ${error.message||error}`);
           console.warn('WFS attempt failed:',def.typeName,variant.id,error);
         }
       }
-      if(unverifiedEmpty)return {features:[],crs:crs.code,variant:unverifiedEmpty.id,numberMatched:0,unverified:true};
+      if(unverifiedEmpty)return {features:[],crs:crs.code,variant:unverifiedEmpty.id,numberMatched:0,unverified:true,incomplete:''};
       const failure=new Error(`כל ניסיונות ה-WFS נכשלו. ${failures.join(' | ')}`);
       failure.propertyRelated=!!propertyName&&failures.some(text=>/propert|attribut|column|field/i.test(text));
       throw failure;
@@ -1488,7 +1581,7 @@ html,body{height:100%;height:100dvh}
         fetched=await fetchWfsFeatures(def,endpoint,crs,bbox,{propertyName:null});
       }
       const outcome=await exactIntersectCandidates(fetched.features,fetched.crs,spatialFilter,bbox);
-      const queryNote=describeIntersectStats(outcome.stats,fetched.unverified);
+      const queryNote=describeIntersectStats(outcome.stats,{unverified:fetched.unverified,incomplete:fetched.incomplete});
       const fc={type:'FeatureCollection',features:outcome.features,queryMode:`bbox-${outcome.stats.engine}`,queryNote};
       console.debug(`[TerraCheck] ${def.name}: ${fetched.variant}, ${fetched.crs}, ${fetched.features.length} candidates → ${outcome.features.length} intersecting (${outcome.stats.engine}, ${Math.round(performance.now()-started)} ms)`);
       return fc;
@@ -1547,7 +1640,9 @@ html,body{height:100%;height:100dvh}
             else throw new Error('תשובת XPLAN בפורמט EsriJSON לא פרסמה WKID מוכר.');
           }
           const features=esriJsonFormat.readFeatures(esri,{dataProjection:sourceCrs,featureProjection:'EPSG:4326'});
-          return geojsonFormat.writeFeaturesObject(features,{dataProjection:'EPSG:4326',featureProjection:'EPSG:4326'}).features;
+          const converted=geojsonFormat.writeFeaturesObject(features,{dataProjection:'EPSG:4326',featureProjection:'EPSG:4326'});
+          assertWgs84Range(converted,'תשובת XPLAN');
+          return converted.features;
         }
         if(data.exceededTransferLimit&&ids.length>1){const middle=Math.ceil(ids.length/2);return [...await fetchArcgisChunk(layerUrl,ids.slice(0,middle),baseParams),...await fetchArcgisChunk(layerUrl,ids.slice(middle),baseParams)];}
         if(data.exceededTransferLimit)throw new Error('ישות יחידה חורגת ממגבלת השירות.');
@@ -1566,6 +1661,7 @@ html,body{height:100%;height:100dvh}
       const idsData=await idsPromise;
       const ids=idsData.objectIds||[];
       if(!Array.isArray(ids))throw new Error('תשובת XPLAN לא כללה רשימת objectIds.');
+      if(idsData.exceededTransferLimit)throw new Error('רשימת מזהי הישויות של XPLAN נחתכה על ידי השרת; לא ניתן להבטיח שלמות. יש להתקרב במפה ולנסות שוב.');
       if(!ids.length)return {type:'FeatureCollection',features:[]};
       if(ids.length>MAX_REMOTE_FEATURES)throw new Error(`נמצאו ${ids.length.toLocaleString('he-IL')} ישויות XPLAN – מעל מגבלת הטעינה (${MAX_REMOTE_FEATURES.toLocaleString('he-IL')}). יש להתקרב במפה ולנסות שוב.`);
       const pageSize=Math.max(1,Math.min(Number(metadata.maxRecordCount)||1000,500));
@@ -1574,7 +1670,9 @@ html,body{height:100%;height:100dvh}
       // XPLAN pages are independent because objectIds are already known; fetch up to
       // four pages concurrently per selected layer while preserving their source order.
       const pages=await mapConcurrent(chunks,6,chunk=>fetchArcgisChunk(def.url,chunk,baseParams));
-      return {type:'FeatureCollection',features:pages.flat()};
+      const features=pages.flat(),fc={type:'FeatureCollection',features};
+      if(features.length<ids.length)fc.incomplete=`XPLAN החזיר ${features.length.toLocaleString('he-IL')} מתוך ${ids.length.toLocaleString('he-IL')} ישויות – התוצאות חלקיות.`;
+      return fc;
     }
     function remoteDefinitionFor(key,item=null){
       const lookup=item?.serviceKey||key;
@@ -1596,7 +1694,7 @@ html,body{height:100%;height:100dvh}
         else{
           const raw=await queryXplan(def,bbox);
           const outcome=await exactIntersectCandidates(raw.features,'EPSG:4326',spatialFilter,bbox);
-          fc={type:'FeatureCollection',features:outcome.features,queryMode:`bbox-${outcome.stats.engine}`,queryNote:describeIntersectStats(outcome.stats)};
+          fc={type:'FeatureCollection',features:outcome.features,queryMode:`bbox-${outcome.stats.engine}`,queryNote:describeIntersectStats(outcome.stats,{incomplete:raw.incomplete})};
         }
         queryCache.set(cacheKey,fc);if(queryCache.size>40)queryCache.delete(queryCache.keys().next().value);
       }
@@ -1683,10 +1781,12 @@ html,body{height:100%;height:100dvh}
       const total=items.reduce((sum,item)=>sum+item.geojson.features.length,0);
       const report=$('intersectionReport');
       const running=!!progress&&progress.done<progress.total;
-      const progressLine=progress?`<div class="intersection-summary">${running?`בודק… ${progress.done}/${progress.total} שכבות`:`הסתיימה בדיקת ${progress.total} שכבות`}</div>`:'';
+      const aborted=!!progress?.aborted;
+      const progressLine=progress?`<div class="intersection-summary">${aborted?'הבדיקה לא הושלמה':running?`בודק… ${progress.done}/${progress.total} שכבות`:`הסתיימה בדיקת ${progress.total} שכבות`}</div>`:'';
       const tail=[...errors,...notes].map(text=>`<div class="no-results">${esc(text)}</div>`).join('');
       if(!total){
-        report.innerHTML=progressLine+(running?'':'<div class="no-results">לא נמצאו חיתוכים.</div>')+tail;
+        const caveat=aborted?'לא ניתן לקבוע שאין חיתוכים: הבדיקה לא הושלמה.':(errors.length||notes.length?'לא נמצאו חיתוכים בשכבות שנבדקו, אך קיימות שגיאות או אזהרות להלן – ייתכן שהבדיקה אינה מלאה.':'לא נמצאו חיתוכים.');
+        report.innerHTML=progressLine+(running?'':`<div class="no-results">${caveat}</div>`)+tail;
         return;
       }
       intersectionRecords=[];
@@ -1739,19 +1839,33 @@ html,body{height:100%;height:100dvh}
       const button=$('applyIntersects');setBusy(button,true,'טוען…');
       clearIntersectionResults(true);
       const spatialFilter={features:active.geojson.features,operation:'Intersects',originalOperation:'intersects',remoteIsSource:false,geos:null};
-      const loaded=[],errors=[],notes=[];let progress={done:0,total:chosen.length},summary=null;
-      const refresh=()=>renderIntersectionResults(loaded,errors,progress,notes);
+      const loaded=[],errors=[],notes=[];let progress={done:0,total:chosen.length},summary=null,aborted=false;
+      const inputWarnings=()=>{
+        const i=spatialFilter.geos?.issues(),out=[];if(!i)return out;
+        if(i.failed)out.push(`אזהרה · קלט: ${i.failed.toLocaleString('he-IL')} מתוך ${i.total.toLocaleString('he-IL')} גאומטריות קלט לא ניתנו להמרה ולא נבדקו – התוצאה חלקית (למשל: ${i.failedSample.join(', ')}).`);
+        if(i.repaired)out.push(`אזהרה · קלט: ${i.repaired.toLocaleString('he-IL')} גאומטריות קלט לא תקינות תוקנו אוטומטית (MakeValid) לצורך הבדיקה בלבד; הצורה שנבדקה עשויה להיות שונה מהמקור (למשל: ${i.repairedSample.join(', ')}). מומלץ להריץ בדיקת תקינות ולתקן במקור.`);
+        if(i.closedRings)out.push(`הערה · קלט: ${i.closedRings.toLocaleString('he-IL')} טבעות פוליגון לא סגורות נסגרו אוטומטית.`);
+        return out;
+      };
+      const refresh=()=>renderIntersectionResults(loaded,errors,progress,[...inputWarnings(),...notes]);
       try{
         const bbox=featureCollectionBbox(active);
         // No feature geometry is downloaded before this point. The input is converted to GEOS and prepared once here.
-        try{spatialFilter.geos=createIntersectContext(await loadGeosRuntime(),active.geojson.features);}
+        let geosRuntime=null;
+        try{geosRuntime=await loadGeosRuntime();}
         catch(error){console.warn('GEOS unavailable, using Turf fallback:',error);toast('מנוע GEOS לא נטען – הבדיקה תבוצע באמצעות Turf ותהיה איטית יותר.',5000);}
+        if(geosRuntime){
+          spatialFilter.geos=createIntersectContext(geosRuntime,active.geojson.features);
+          spatialFilter.geos.prepare('EPSG:4326');
+          const issue=spatialFilter.geos.issues();
+          if(!issue.usable)throw new Error(`אף אחת מ-${issue.total.toLocaleString('he-IL')} גאומטריות הקלט לא ניתנה להמרה לבדיקה (גאומטריה פגומה או מערכת צירים שגויה). לא בוצעה בדיקה.`);
+        }
         toast(`בודק ${chosen.length.toLocaleString('he-IL')} שכבות (${Math.min(LAYER_CONCURRENCY,chosen.length)} במקביל)…`,2200);
         refresh();
         summary=await runIntersectionChecks({
           keys:chosen,bbox,spatialFilter,
           onLayerComplete:(def,features,item,index,note)=>{
-            if(note)notes.push(`${def.name}: ${note}`);
+            if(note)notes.push(`אזהרה · ${def.name}: ${note}`);
             if(!item)return;
             item.kind='INTERSECTION';item.intersectionResult=true;item.layer.set('intersectionResult',true);
             const color=defaultRemoteColor(def);item.color=color;item.layer.setStyle(layerStyle(color));
@@ -1764,12 +1878,14 @@ html,body{height:100%;height:100dvh}
         });
         intersectionCompletedInputId=active.id;refreshWizardNav();updatePrintLegend();
         if(loaded.length)zoomToIntersectionResults(loaded);
-        if(!loaded.length&&errors.length)toast(errors[0],6000);
-        else toast(`נמצאו ${loaded.reduce((sum,item)=>sum+item.geojson.features.length,0).toLocaleString('he-IL')} חיתוכים.`);
-      }catch(error){console.error('Intersection query failed:',error);toast(`החיפוש נכשל: ${error.message||error}`,6500);}
+        const partial=errors.length>0||(spatialFilter.geos?.issues().failed||0)>0||notes.length>0;
+        const count=loaded.reduce((sum,item)=>sum+item.geojson.features.length,0);
+        if(!count&&errors.length&&errors.length>=chosen.length)toast(errors[0],6000);
+        else toast(count?`נמצאו ${count.toLocaleString('he-IL')} חיתוכים.${partial?' שימו לב: הדוח כולל שגיאות או אזהרות – הבדיקה אינה מלאה.':''}`:`לא נמצאו חיתוכים${partial?', אך הבדיקה אינה מלאה – ראו שגיאות ואזהרות בדוח.':'.'}`,partial?7000:3500);
+      }catch(error){console.error('Intersection query failed:',error);aborted=true;errors.push(`הבדיקה נכשלה: ${error.message||error}`);toast(`החיפוש נכשל: ${error.message||error}`,6500);}
       finally{
         spatialFilter.geos?.dispose();                    // frees every GEOS geometry + prepared geometry
-        progress={done:progress.total,total:progress.total};refresh();
+        progress={done:progress.total,total:progress.total,aborted};refresh();
         setBusy(button,false);updateRemoteSelectionState();$('clearSelection').disabled=!loaded.length;
       }
     });
