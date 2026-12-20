@@ -16,6 +16,7 @@
 | [Proj4js 2.12.1](https://proj4js.org/) | Reprojection (incl. ITM, EPSG:2039) |
 | [shpjs 6.1.0](https://github.com/calvinmetcalf/shapefile-js) · [JSZip 3.10.1](https://stuk.github.io/jszip/) · [dxf-parser 1.1.2](https://github.com/gdsestimating/dxf-parser) | Shapefile and DXF import |
 | [OpenFreeMap](https://openfreemap.org/) · [Nominatim](https://nominatim.org/) | Basemap, place search |
+| [FlatGeobuf 4.6.1](https://flatgeobuf.org/) | Own datasets as static files (S3) |
 | WFS · ArcGIS REST | Remote layers |
 
 Plain HTML/JS, no backend. Input: Shapefile (ZIP with PRJ), DXF, GeoJSON, or drawing.
@@ -26,6 +27,37 @@ Plain HTML/JS, no backend. Input: Shapefile (ZIP with PRJ), DXF, GeoJSON, or dra
 - `layer-registry.json` — compact copy the app loads.
 - Refresh both: `python3 tools/discover_registry.py`
 - After editing the YAML by hand: `python3 tools/registry_json.py`
+
+## Own datasets (FlatGeobuf on S3)
+
+One static `.fgb` file per dataset; no GIS server. The browser reads only features near the input.
+
+**1. Convert and upload**
+
+```bash
+ogr2ogr -f FlatGeobuf parcels.fgb parcels.shp -t_srs EPSG:4326 -lco SPATIAL_INDEX=YES
+aws s3 cp parcels.fgb s3://<bucket>/terracheck/
+```
+
+**2. Register** in [`tools/registry-sources.json`](./tools/registry-sources.json), then `python3 tools/discover_registry.py`
+
+```json
+{ "id": "company", "name": "החברה", "level": "national", "services": [
+  { "id": "company_fgb", "name": "שכבות החברה", "type": "FlatGeobuf",
+    "url": "https://<bucket>.s3.<region>.amazonaws.com/terracheck/",
+    "layers": [ { "id": "parcels", "name": "חלקות" } ] } ] }
+```
+
+File = `<id>.fgb` (or set `"file"`). Non-WGS84: add `"crs": "EPSG:2039"`.
+
+**3. Bucket CORS**
+
+```json
+[{ "AllowedOrigins": ["https://<app origin>"], "AllowedMethods": ["GET", "HEAD"],
+   "AllowedHeaders": ["Range"], "ExposeHeaders": ["Content-Range", "Accept-Ranges", "Content-Length", "ETag"] }]
+```
+
+Files are public. New data → new file name.
 
 ## Performance
 

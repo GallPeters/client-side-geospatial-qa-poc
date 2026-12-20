@@ -397,7 +397,7 @@ html,body{height:100%;height:100dvh}
     
 
     const $ = id => document.getElementById(id);
-    const LIBS={shp:'https://cdn.jsdelivr.net/npm/shpjs@6.1.0/+esm',jszip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm',dxf:'https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/+esm',yaml:'https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/+esm'},libCache={};
+    const LIBS={shp:'https://cdn.jsdelivr.net/npm/shpjs@6.1.0/+esm',jszip:'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm',dxf:'https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/+esm',yaml:'https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/+esm',fgb:'https://cdn.jsdelivr.net/npm/flatgeobuf@4.6.1/dist/esm/geojson.js/+esm'},libCache={};
     const loadLib=key=>libCache[key]??=import(LIBS[key]).catch(error=>{delete libCache[key];throw error;});
     const whenIdle=fn=>typeof requestIdleCallback==='function'?requestIdleCallback(fn,{timeout:6000}):setTimeout(fn,3000);
     // Turf.js (~120 KB) is only needed by geometry QA and by the fallback intersection engine, so it is not render-blocking.
@@ -1262,7 +1262,7 @@ html,body{height:100%;height:100dvh}
         const pnode={nid:`p:${p.id}`,kind:'provider',name:providerName,level:p.level,children:[]};
         for(const s of p.services||[]){
           const snode={nid:`s:${s.id}`,kind:'service',name:s.name||s.id,service:s,children:[]};
-          const protocol=s.type==='WFS'?'wfs':(s.type==='MapServer'||s.type==='FeatureServer')?'arcgis':null;
+          const protocol=s.type==='WFS'?'wfs':(s.type==='MapServer'||s.type==='FeatureServer')?'arcgis':s.type==='FlatGeobuf'?'flatgeobuf':null;
           const queryable=s.status==='operational'&&!!protocol&&!!s.query;    // cors_blocked / auth / unavailable stay listed but not selectable
           const byId=new Map();
           for(const l of s.layers||[]){
@@ -1271,7 +1271,10 @@ html,body{height:100%;height:100dvh}
             if(analyzable){
               const def={key,provider:p.id,providerName,serviceId:s.id,serviceName:s.name||s.id,protocol,name:l.name||String(l.id),geometry:l.geometry||null};
               if(protocol==='wfs')Object.assign(def,{typeName:String(l.id),endpoint:s.url,crsList:l.crs||[],spatialOperators:s.spatial_operators||[]});
-              else{const serviceUrl=String(s.url).replace(/\/+$/,'');Object.assign(def,{layerId:l.id,serviceUrl,serviceType:s.type,url:`${serviceUrl}/${l.id}`});}
+              else if(protocol==='flatgeobuf'){   // file = <service url>/<layer file>, relative URLs resolve against the page (same hosting)
+                const base=new URL(String(s.url||'./').replace(/\/*$/,'/'),location.href);
+                Object.assign(def,{layerId:l.id,fileUrl:new URL(l.file||`${l.id}.fgb`,base).href,crs:l.crs?parseCrsName(Array.isArray(l.crs)?l.crs[0]:l.crs):'EPSG:4326'});
+              }else{const serviceUrl=String(s.url).replace(/\/+$/,'');Object.assign(def,{layerId:l.id,serviceUrl,serviceType:s.type,url:`${serviceUrl}/${l.id}`});}
               registry.defs.set(key,def);registry.order.push(key);
             }
             byId.set(String(l.id),node);
@@ -2323,6 +2326,43 @@ self.onmessage=async({data})=>{
       if(features.length<ids.length)fc.incomplete=`השירות החזיר ${features.length.toLocaleString('he-IL')} מתוך ${ids.length.toLocaleString('he-IL')} ישויות – התוצאות חלקיות.`;
       return fc;
     }
+    // ── FlatGeobuf: static .fgb files (S3, CDN or next to the page) ──────────
+    // The file's packed R-tree index lets the browser read only the features near the input with HTTP Range requests:
+    // no GIS server needed. Files must have a spatial index; their CRS is declared in the registry (default EPSG:4326)
+    // and checked against the file header — never guessed.
+    const NO_INDEX_MESSAGE='לקובץ אין אינדקס מרחבי. צרו אותו מחדש עם ogr2ogr -lco SPATIAL_INDEX=YES.';
+    async function queryFlatgeobuf(def,bbox){
+      if(!CRS_WINDOWS[def.crs])throw new Error(`מערכת הצירים ${def.crs} אינה נתמכת (EPSG:4326 / 3857 / 2039).`);
+      const {deserialize}=await loadLib('fgb');
+      const [minX,minY,maxX,maxY]=transformExtentFrom4326(bbox,def.crs);
+      const headerMetaFn=header=>{
+        const declared=header?.crs?.code?`EPSG:${header.crs.code}`:null;
+        if(declared&&declared!==def.crs)throw new Error(`הקובץ במערכת ${declared} אך ברישום השכבות הוגדרה ${def.crs}.`);
+        if(!header?.indexNodeSize)throw new Error(NO_INDEX_MESSAGE);
+      };
+      const host=await acquireSlot(def.fileUrl);           // the library fetches by itself; still at most HOST_INFLIGHT layers per server
+      const features=[];
+      try{
+        const iterator=deserialize(def.fileUrl,{rect:{minX,minY,maxX,maxY},headerMetaFn})[Symbol.asyncIterator]();
+        for(;;){
+          let timer;
+          const step=await Promise.race([iterator.next(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Object.assign(new Error('idle'),{name:'AbortError'})),REQUEST_IDLE_TIMEOUT);})]).finally(()=>clearTimeout(timer));
+          if(step.done)break;
+          features.push(step.value);
+          if(features.length>MAX_REMOTE_FEATURES){iterator.return?.().catch(()=>{});throw new Error(`יותר מ-${MAX_REMOTE_FEATURES.toLocaleString('he-IL')} ישויות סביב הקלט – מעל מגבלת הסריקה. צמצמו את תחום הקלט.`);}
+        }
+      }catch(error){
+        const message=String(error?.message||error);
+        if(error.name==='AbortError')throw new Error(`השרת לא שלח נתונים במשך ${REQUEST_IDLE_TIMEOUT/1000} שניות. נסו שוב.`);
+        if(/no index/i.test(message))throw new Error(NO_INDEX_MESSAGE);
+        const status=message.match(/HTTP request failed: (\d+)/i)?.[1];
+        if(status)throw new Error(`הקובץ לא נמצא או שאין הרשאה לקרוא אותו (HTTP ${status}).`);
+        if(error instanceof TypeError)throw new Error('קריאת הקובץ נכשלה. בדקו שהשרת מאפשר CORS ובקשות Range.');
+        throw error;
+      }finally{releaseSlot(host);}
+      if(def.crs==='EPSG:4326')assertWgs84Range({features},`קובץ ${def.name}`);   // a mislabelled file must not give a silent "0 intersections"
+      return {features};
+    }
     function remoteDefinitionFor(key,item=null){
       const lookup=item?.serviceKey||key;
       return registry.defs.get(lookup)||null;
@@ -2340,7 +2380,11 @@ self.onmessage=async({data})=>{
       const cacheKey=`${def.key}|${signature}`;let fc=queryCache.get(cacheKey);
       if(!fc){
         if(def.protocol==='wfs')fc=await queryWfs(def,bbox,spatialFilter);
-        else{
+        else if(def.protocol==='flatgeobuf'){
+          const raw=await queryFlatgeobuf(def,bbox);
+          const outcome=await exactIntersectCandidates(raw.features,def.crs,spatialFilter,bbox);
+          fc={type:'FeatureCollection',features:outcome.features,queryMode:`fgb-${outcome.stats.engine}`,queryNote:describeIntersectStats(outcome.stats)};
+        }else{
           const raw=await queryArcgis(def,bbox,spatialFilter);
           const outcome=await exactIntersectCandidates(raw.features,'EPSG:4326',spatialFilter,bbox);
           fc={type:'FeatureCollection',features:outcome.features,queryMode:`bbox-${outcome.stats.engine}`,queryNote:describeIntersectStats(outcome.stats,{incomplete:raw.incomplete})};

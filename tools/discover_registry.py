@@ -279,6 +279,60 @@ def wfs_geometry_types(svc, layers):
                 layer['geometry'] = geom
 
 
+FGB_MAGIC = b'fgb\x03'
+
+
+def fgb_probe(url):
+    """Reads the first bytes of a FlatGeobuf file the way the browser does (Range request + Origin).
+    Returns (problem or None, cors True/False/None)."""
+    req = urllib.request.Request(iri_to_uri(url), headers={'User-Agent': UA, 'Origin': ORIGIN, 'Range': 'bytes=0-7'})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=CTX) as res:
+            head, headers = res.read(8), {k.lower(): v for k, v in res.headers.items()}
+            status = res.status
+    except urllib.error.HTTPError as e:
+        return f'HTTP {e.code}', None
+    except Exception as e:  # timeouts, DNS, TLS
+        return f'unreachable: {e}', None
+    if head[:4] != FGB_MAGIC:
+        return 'not a FlatGeobuf v3 file', cors_of(headers)
+    if status != 206:
+        return 'server ignores HTTP Range requests (must answer 206)', cors_of(headers)
+    return None, cors_of(headers)
+
+
+def fgb_service(svc):
+    """FlatGeobuf files (S3 / CDN / same hosting as the app). Layers come from the seed list: {id, name, file?, crs?, geometry?}.
+    Relative URLs are served with the app itself and cannot be checked from here."""
+    base = (svc.get('url') or './').rstrip('/') + '/'
+    remote = base.startswith(('http://', 'https://'))
+    layers, problems, cors_values = [], [], []
+    for l in svc.get('layers', []):
+        layer = {'id': l['id'], 'name': l.get('name') or l['id'], 'type': 'feature', 'usage': 'analysis'}
+        for k in ('file', 'crs', 'geometry'):
+            if l.get(k):
+                layer[k] = l[k]
+        if remote:
+            problem, cors = fgb_probe(urllib.parse.urljoin(base, l.get('file') or f"{l['id']}.fgb"))
+            cors_values.append(cors)
+            if problem:
+                layer['usage'] = 'unavailable'
+                problems.append(f"{l['id']}: {problem}")
+        layers.append(layer)
+    result = {'status': 'operational', 'layers': layers}
+    if remote:
+        result['cors'] = all(c is True for c in cors_values if c is not None) if any(c is not None for c in cors_values) else None
+        if result['cors'] is False:
+            result['status'], result['status_detail'] = 'cors_blocked', 'missing Access-Control-Allow-Origin (see README: S3 CORS)'
+        elif not any(l['usage'] == 'analysis' for l in layers):
+            result['status'], result['status_detail'] = 'unavailable', '; '.join(problems)[:300]
+        elif problems:
+            result['status_detail'] = 'skipped: ' + '; '.join(problems)[:300]
+    else:
+        result['note'] = 'same hosting as the app; checked by the browser only'
+    return result
+
+
 def discover(svc):
     kind = svc['type']
     if svc.get('url', '').startswith('http://'):
@@ -293,6 +347,8 @@ def discover(svc):
             return {'status': 'cors_blocked', 'status_detail': 'HTTP-only endpoint; browsers block it from the HTTPS app (mixed content)', 'layers': []}
     if kind in ('MapServer', 'FeatureServer'):
         result = arcgis_service(svc)
+    elif kind == 'FlatGeobuf':
+        result = fgb_service(svc)
     elif kind == 'WFS':
         result = wfs_service(svc)
         if result['layers']:
@@ -567,6 +623,8 @@ def main():
             if s['type'] in ('MapServer', 'FeatureServer'):
                 entry['query'] = {'protocol': 'arcgis-rest', 'operation': 'query', 'spatial_rel': SPATIAL_OPS['arcgis'],
                                   'formats': ['geojson', 'json']} if 'Query' in (r.get('service_capabilities') or []) else None
+            elif s['type'] == 'FlatGeobuf':
+                entry['query'] = {'protocol': 'flatgeobuf', 'operation': 'range-read', 'filter': 'BBOX (packed R-tree)'}
             elif s['type'] == 'WFS' and r.get('layers'):
                 entry['query'] = {'protocol': 'wfs', 'operation': 'GetFeature', 'filter': 'BBOX', 'formats': ['application/json', 'GML']}
             entry.setdefault('name', s.get('name') or urllib.parse.urlparse(s.get('url') or '').netloc or s['id'])
