@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>פרטים</title>
+  <link rel="icon" href="terracheck-icon.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/ol-mapbox-style@12.5.0/dist/olms.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/proj4@2.12.1/dist/proj4.js"></script>
+  <style>
+    :root { --ink:#17202a; --muted:#5b6672; --line:#d8dde3; --bg:#f6f7f9; --accent:#0b63ce; --ok:#1d7a3e; --bad:#c2121f; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    html, body { height:100%; margin:0; }
+    body { font:14px/1.5 Heebo, "Segoe UI", system-ui, -apple-system, Arial, sans-serif; color:var(--ink); background:var(--bg); display:grid; grid-template-columns:400px 1fr; }
+    aside { overflow:auto; padding:16px; display:flex; flex-direction:column; gap:16px; background:#fff; border-inline-end:1px solid var(--line); }
+    #map { height:100%; }
+    h1 { font-size:18px; margin:0; }
+    h2 { font-size:13px; margin:0 0 6px; color:var(--muted); }
+    p { margin:0; }
+    .muted { color:var(--muted); font-size:13px; }
+    .pane { display:flex; flex-direction:column; gap:8px; }
+    .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+    .tabs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+    .tabs button { padding:8px 4px; border:1px solid var(--line); background:#fff; border-radius:6px; font:inherit; font-weight:600; cursor:pointer; }
+    .tabs button[aria-pressed="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
+    input[type=text], input[type=number], select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+    input[type=text] { flex:1; min-width:0; }
+    input[type=number] { width:70px; }
+    button.act { font:inherit; padding:6px 12px; border:1px solid var(--accent); color:var(--accent); background:#fff; border-radius:6px; cursor:pointer; }
+    button.act.on { background:var(--accent); color:#fff; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+    #results { list-style:none; margin:0; padding:0; display:grid; gap:4px; }
+    #results button { width:100%; text-align:start; font:inherit; font-size:13px; padding:6px 8px; border:1px solid var(--line); background:#fff; border-radius:6px; cursor:pointer; }
+    #results button:hover { border-color:var(--accent); }
+    #checks { list-style:none; margin:0; padding:0; display:grid; gap:3px; font-size:13px; }
+    #checks li::before { display:inline-block; width:18px; font-weight:700; }
+    #checks li.ok::before { content:"✓"; color:var(--ok); }
+    #checks li.bad::before { content:"✗"; color:var(--bad); }
+    #checks li.warn::before { content:"!"; color:#b26a00; }
+    #parcelList table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+    #parcelList th, #parcelList td { text-align:start; padding:3px 6px; border-bottom:1px solid var(--line); }
+    #parcelList th { color:var(--muted); font-weight:600; }
+    #parcelList .scroll { max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:6px; }
+    #status { font-size:13px; min-height:1.5em; }
+    #status.err { color:var(--bad); }
+    #status.done { color:var(--ok); font-weight:600; }
+    .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+    .drop { display:flex; flex-direction:column; align-items:center; gap:4px; padding:16px 12px; border:2px dashed var(--line); border-radius:8px; text-align:center; cursor:pointer; background:#fbfcfd; }
+    .drop:hover, .drop.over { border-color:var(--accent); background:#eef5ff; }
+    #file:focus-visible + .drop, .drop:focus-within { outline:2px solid var(--accent); }
+    .formats { display:flex; gap:6px; flex-wrap:wrap; justify-content:center; }
+    .formats bdi { font-size:12px; padding:1px 8px; border-radius:999px; background:#e9eef4; color:var(--muted); }
+    .out { display:flex; flex-direction:column; gap:4px; }
+    .out .row { justify-content:space-between; }
+    textarea { width:100%; height:150px; font:12px/1.45 Consolas, "Courier New", monospace; border:1px solid var(--line); border-radius:6px; padding:8px; resize:vertical; background:#fbfbfc; direction:ltr; text-align:left; }
+    @media (max-width:820px) { body { grid-template-columns:1fr; grid-template-rows:auto 55vh; height:auto; } aside { border:0; } }
+  </style>
+</head>
+<body>
+<aside>
+  <h1>פרטים</h1>
+
+  <section class="pane">
+    <form class="row" id="searchForm">
+      <input type="text" id="q" placeholder="חיפוש מקום או כתובת" aria-label="חיפוש">
+      <button type="submit" class="act">חיפוש</button>
+    </form>
+    <ul id="results"></ul>
+  </section>
+
+  <section class="pane">
+    <h2>1. קלט</h2>
+    <div class="tabs" role="group" aria-label="סוג קלט">
+      <button type="button" id="tab-upload" data-tab="upload" aria-pressed="true">העלאה</button>
+      <button type="button" id="tab-draw" data-tab="draw" aria-pressed="false">שרטוט</button>
+      <button type="button" id="tab-parcels" data-tab="parcels" aria-pressed="false">חלקות</button>
+      <button type="button" id="tab-address" data-tab="address" aria-pressed="false">כתובת</button>
+    </div>
+
+    <div class="pane" id="pane-upload">
+      <input type="file" id="file" class="sr-only" accept=".zip,.dxf,.dwg,.geojson,.json">
+      <label class="drop" id="drop" for="file">
+        <b>גררו קובץ לכאן או לחצו לבחירה</b>
+        <span class="muted" id="fileName">לא נבחר קובץ</span>
+        <span class="formats"><bdi>SHP (ZIP)</bdi><bdi>DWG</bdi><bdi>DXF</bdi><bdi>GeoJSON</bdi></span>
+      </label>
+      <div class="row muted"><label for="dxfCrs">מערכת קואורדינטות לקובצי DWG/DXF:</label>
+        <select id="dxfCrs"><option value="EPSG:2039">רשת ישראל החדשה (ITM)</option><option value="EPSG:4326">WGS84</option></select></div>
+      <p class="muted">קובץ Shapefile יועלה כ-ZIP הכולל קובץ PRJ. מקובצי DWG/DXF נקראים פוליליינים סגורים ועיגולים בלבד.</p>
+    </div>
+
+    <div class="pane" id="pane-draw" hidden>
+      <p class="muted">לחיצה על המפה מוסיפה קודקוד. לחיצה כפולה מסיימת. שרטוט חדש מחליף את הקודם.</p>
+    </div>
+
+    <div class="pane" id="pane-parcels" hidden>
+      <p class="muted">לחיצה על חלקה מוסיפה או מסירה אותה. החלקות מוצגות מזום 16; פתיחת הלשונית מקרבת את המפה.</p>
+      <div class="row"><span id="pickedCount" class="muted">0 נבחרו</span><button type="button" class="act" id="clearParcels">ניקוי הבחירה</button></div>
+    </div>
+
+    <div class="pane" id="pane-address" hidden>
+      <p class="muted">חפשו למעלה ובחרו תוצאה. האזור הוא עיגול סביב הכתובת.</p>
+      <div class="row muted"><label for="buffer">חיץ (מ'):</label><input type="number" id="buffer" value="20" min="1" max="500"></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. בדיקות</h2>
+    <p id="status" class="muted">ממתין לקלט.</p>
+    <ul id="checks"></ul>
+  </section>
+
+  <section id="parcelList" hidden>
+    <h2>חלקות באזור</h2>
+    <div class="scroll"><table><thead><tr><th>גוש</th><th>חלקה</th><th>חפיפה (מ"ר)</th><th>% מהחלקה</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="pane">
+    <h2>3. תוצאה</h2>
+    <div class="out">
+      <div class="row"><b>JSON</b><button type="button" class="act" data-copy="json">העתקה</button></div>
+      <textarea id="json" readonly aria-label="JSON"></textarea>
+    </div>
+    <div class="out">
+      <div class="row"><b>SQL</b><button type="button" class="act" data-copy="sql">העתקה</button></div>
+      <textarea id="sql" readonly aria-label="SQL"></textarea>
+    </div>
+  </section>
+</aside>
+<div id="map"></div>
+
+<script type="module">
+const $ = id => document.getElementById(id);
+
+// ---------- config ----------
+const WFS = 'https://www.govmap.gov.il/api/data/mapi/wfs';   // Survey of Israel cadastre (parcel_all), CORS enabled
+const NOMINATIM = 'https://nominatim.openstreetmap.org';
+const SLIVER_M2 = 1;            // ignore parcel overlaps smaller than this
+const MAX_AREA_KM2 = 50;
+const MAX_VERTICES = 20000;
+const MAX_PARCELS = 1000;
+const PARCEL_ZOOM = 16;          // cadastre layer shows from this zoom
+const ISRAEL = { minLon:34.2, minLat:29.45, maxLon:35.95, maxLat:33.35 };
+
+// EPSG:2039 with the EPSG Israel 1993 -> WGS 84 seven-parameter transform (same as TerraCheck)
+proj4.defs('EPSG:2039', '+proj=tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 +k=1.0000067 +x_0=219529.584 +y_0=626907.39 +ellps=GRS80 +towgs84=23.772,17.49,17.859,-0.3132,-1.85274,1.67299,-5.4262 +units=m +no_defs +type=crs');
+ol.proj.proj4.register(proj4);
+const llToItm = c => proj4('EPSG:4326', 'EPSG:2039', [c[0], c[1]]);
+const itmToLl = c => proj4('EPSG:2039', 'EPSG:4326', [c[0], c[1]]);
+const mapToLl = c => ol.proj.toLonLat(c);
+const llToMap = c => ol.proj.fromLonLat(c);
+
+const LIBS = {
+  shp: 'https://cdn.jsdelivr.net/npm/shpjs@6.1.0/+esm',
+  jszip: 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm',
+  dxf: 'https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/+esm',
+  geos: 'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/geos.esm.js',
+  geosHelpers: 'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/helpers/geos.helpers.esm.js'
+};
+const libs = {};
+const lib = k => libs[k] ??= import(LIBS[k]).catch(e => { delete libs[k]; throw e; });
+let geosP = null;
+const getGeos = () => geosP ??= (async () => {
+  const [core, h] = await Promise.all([lib('geos'), lib('geosHelpers')]);
+  const geos = await core.default();
+  return { geos, toG: g => h.geojsonToGeosGeom(g, geos), fromG: p => h.geosGeomToGeojson(p, geos) };
+})();
+
+// ---------- map ----------
+const base = new ol.layer.Group();
+const areaSrc = new ol.source.Vector(), parcelSrc = new ol.source.Vector(), drawSrc = new ol.source.Vector();
+const picked = new Map();   // objectid -> raw parcel feature (GeoJSON, EPSG:3857)
+
+// Cadastre shown on the map from PARCEL_ZOOM, loaded per view extent from the WFS
+const cadastreSrc = new ol.source.Vector({
+  strategy: ol.loadingstrategy.bbox,
+  loader: async (extent, res, proj, ok, fail) => {
+    try {
+      const { features } = await wfsParcels(extent, 3000);
+      const olf = features.map(f => { const x = new ol.format.GeoJSON().readFeature(f); x.setId(f.properties.objectid); x.set('raw', f); return x; });
+      cadastreSrc.addFeatures(olf); ok(olf);
+    } catch { fail(); }
+  }
+});
+const cadastreLayer = new ol.layer.Vector({ source: cadastreSrc, visible: false, minZoom: PARCEL_ZOOM - 0.01, style: f => {
+  const sel = picked.has(f.getId()), z = map.getView().getZoom();
+  return new ol.style.Style({
+    stroke: new ol.style.Stroke({ color: sel ? '#e8001c' : '#6b7480', width: sel ? 2.5 : 1 }),
+    fill: new ol.style.Fill({ color: sel ? '#e8001c2e' : '#ffffff01' }),   // near-transparent fill keeps the whole parcel clickable
+    text: z >= 17 ? new ol.style.Text({ text: `${f.get('gush_num')}/${f.get('parcel')}`, font: '11px system-ui, sans-serif', fill: new ol.style.Fill({ color: '#3a424c' }), stroke: new ol.style.Stroke({ color: '#fff', width: 3 }) }) : undefined
+  });
+} });
+
+const map = new ol.Map({
+  target: 'map',
+  layers: [base, cadastreLayer,
+    new ol.layer.Vector({ source: parcelSrc, style: f => new ol.style.Style({
+      stroke: new ol.style.Stroke({ color: '#0b63ce', width: 1.5 }), fill: new ol.style.Fill({ color: '#0b63ce14' }),
+      text: map.getView().getZoom() >= 16 ? new ol.style.Text({ text: f.get('label'), font: '600 12px system-ui, sans-serif', fill: new ol.style.Fill({ color: '#0b3f80' }), stroke: new ol.style.Stroke({ color: '#fff', width: 3 }) }) : undefined }) }),
+    new ol.layer.Vector({ source: areaSrc, style: new ol.style.Style({ stroke: new ol.style.Stroke({ color: '#e8001c', width: 3 }), fill: new ol.style.Fill({ color: '#e8001c1f' }) }) }),
+    new ol.layer.Vector({ source: drawSrc })],
+  view: new ol.View({ center: llToMap([34.85, 31.9]), zoom: 8 })
+});
+olms.apply(base, 'https://tiles.openfreemap.org/styles/bright').catch(() => setStatus('מפת הרקע לא נטענה.', true));
+
+// ---------- UI helpers ----------
+function setStatus(text, err = false, done = false) { $('status').textContent = text; $('status').className = err ? 'err' : done ? 'done' : 'muted'; }
+function renderChecks(list) { $('checks').innerHTML = list.map(c => `<li class="${c.state}">${c.text}</li>`).join(''); }
+function clearOutput() { $('json').value = ''; $('sql').value = ''; renderChecks([]); areaSrc.clear(); parcelSrc.clear(); renderParcels([]); }
+function renderParcels(list) {
+  $('parcelList').hidden = !list.length;
+  $('parcelList').querySelector('tbody').innerHTML = list.map(p => `<tr><td>${p.gush}</td><td>${p.helka}</td><td>${fmt(p.overlap_m2)}</td><td>${fmt(p.parcel_pct)}</td></tr>`).join('');
+}
+const fmt = n => n.toLocaleString('he-IL', { maximumFractionDigits: 1 });
+let tab = 'upload';
+
+document.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+  tab = b.dataset.tab;
+  document.querySelectorAll('[data-tab]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  for (const t of ['upload', 'draw', 'parcels', 'address']) $('pane-' + t).hidden = t !== tab;
+  setMode(tab === 'draw' ? 'draw' : tab === 'parcels' ? 'parcel' : null);
+}));
+document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+  const ta = $(b.dataset.copy); if (!ta.value) return;
+  try { await navigator.clipboard.writeText(ta.value); } catch { ta.select(); document.execCommand('copy'); }
+  b.textContent = 'הועתק'; setTimeout(() => b.textContent = 'העתקה', 1500);
+}));
+
+// ---------- geometry helpers (all measurement in ITM metres) ----------
+const strip = c => typeof c[0] === 'number' ? [c[0], c[1]] : c.map(strip);
+const mapCoords = (c, fn) => typeof c[0] === 'number' ? fn(c) : c.map(x => mapCoords(x, fn));
+function polygonsOf(geom) {          // GeoJSON geometry -> list of non-empty polygon coordinate arrays
+  if (!geom) return [];
+  const ok = p => Array.isArray(p) && p.length && p[0]?.length >= 4;
+  if (geom.type === 'Polygon') return ok(geom.coordinates) ? [strip(geom.coordinates)] : [];
+  if (geom.type === 'MultiPolygon') return (geom.coordinates || []).filter(ok).map(strip);
+  if (geom.type === 'GeometryCollection') return (geom.geometries || []).flatMap(polygonsOf);
+  return [];
+}
+const ringArea = r => { let a = 0; for (let i = 0, n = r.length - 1; i < n; i++) a += r[i][0] * r[i + 1][1] - r[i + 1][0] * r[i][1]; return Math.abs(a) / 2; };
+const polyArea = p => ringArea(p[0]) - p.slice(1).reduce((s, r) => s + ringArea(r), 0);
+const area = polys => polys.reduce((s, p) => s + polyArea(p), 0);
+const wkt = polys => 'MULTIPOLYGON(' + polys.map(p => '(' + p.map(r => '(' + r.map(c => c[0].toFixed(2) + ' ' + c[1].toFixed(2)).join(', ') + ')').join(', ') + ')').join(', ') + ')';
+
+// ---------- pipeline: polygons (ITM) -> check -> enrich -> result ----------
+let runId = 0;
+async function run(input) {   // input: { source, name, polys (ITM), skipped?, address? }
+  const id = ++runId; clearOutput();
+  const checks = [], add = (state, text) => { checks.push({ state, text }); renderChecks(checks); };
+  try {
+    setStatus('בודק גאומטריה (GEOS)…');
+    const { geos, toG, fromG } = await getGeos();
+    let polys = input.polys;
+    if (input.skipped) add('warn', `${input.skipped} ישויות שאינן פוליגון דולגו`);
+    if (!polys.length) { add('bad', 'לא נמצא פוליגון'); throw new Error('אין מה לבדוק: בקלט אין פוליגון.'); }
+    add('ok', polys.length > 1 ? `${polys.length} פוליגונים` : 'פוליגון אחד');
+
+    const open = polys.flat().filter(r => r.length < 4 || r[0][0] !== r.at(-1)[0] || r[0][1] !== r.at(-1)[1]).length;
+    add(open ? 'bad' : 'ok', open ? `${open} טבעות לא סגורות` : 'כל הטבעות סגורות');
+
+    const vertices = polys.flat(2).length;
+    add(vertices <= MAX_VERTICES ? 'ok' : 'bad', `${fmt(vertices)} קודקודים (מקסימום ${fmt(MAX_VERTICES)})`);
+
+    const out = polys.flat(2).map(itmToLl).filter(([x, y]) => x < ISRAEL.minLon || x > ISRAEL.maxLon || y < ISRAEL.minLat || y > ISRAEL.maxLat).length;
+    add(out ? 'bad' : 'ok', out ? `${fmt(out)} קודקודים מחוץ לישראל` : 'בתוך ישראל');
+
+    const invalid = [];
+    if (!open) polys.forEach((p, i) => {
+      const g = toG({ type: 'Polygon', coordinates: p });
+      try { if (geos.GEOSisValid(g) !== 1) { const r = geos.GEOSisValidReason(g); invalid.push(`#${i + 1}: ${r ? geos.Module.UTF8ToString(r) : 'לא תקין'}`); if (r) geos.GEOSFree(r); } }
+      finally { geos.GEOSGeom_destroy(g); }
+    });
+    add(invalid.length ? 'bad' : 'ok', invalid.length ? `גאומטריה לא תקינה: ${invalid.slice(0, 3).join('; ')}` : 'גאומטריה תקינה (ללא חיתוך עצמי)');
+
+    if (checks.some(c => c.state === 'bad')) { drawArea(polys, input.keepView); throw new Error('הקלט נכשל בבדיקות. תקנו ונסו שוב.'); }
+
+    // merge overlapping / touching parts into one MultiPolygon
+    const coll = toG({ type: 'GeometryCollection', geometries: polys.map(p => ({ type: 'Polygon', coordinates: p })) });
+    const u = geos.GEOSUnaryUnion(coll); geos.GEOSGeom_destroy(coll);
+    polys = polygonsOf(fromG(u));
+    const a = area(polys);
+    const areaOk = a >= 1 && a <= MAX_AREA_KM2 * 1e6;
+    add(areaOk ? 'ok' : 'bad', `שטח ${fmt(a)} מ"ר (מותר 1 מ"ר עד ${MAX_AREA_KM2} קמ"ר)`);
+    drawArea(polys, input.keepView);
+    if (!areaOk) { geos.GEOSGeom_destroy(u); throw new Error('השטח מחוץ לטווח המותר.'); }
+
+    setStatus('מאתר חלקות…');
+    let parcels = [], parcelNote = '';
+    try { ({ parcels, note: parcelNote } = await parcelsFor(polys, u, geos, toG, fromG)); }
+    catch (e) { add('warn', 'איתור החלקות נכשל: ' + e.message); }
+    finally { geos.GEOSGeom_destroy(u); }
+    if (id !== runId) return;
+    add(parcels.length ? 'ok' : 'warn', `${parcels.length} חלקות (חפיפה ≥ ${SLIVER_M2} מ"ר)${parcelNote}`);
+    renderParcels(parcels);
+
+    setStatus('מאתר כתובת…');
+    let address = input.address ?? null;
+    if (!address) { try { address = await reverse(polys); } catch { add('warn', 'לא נמצאה כתובת'); } }
+    if (id !== runId) return;
+
+    writeOutput({ ...input, polys, area: a, parcels, address });
+    setStatus('✓ הבדיקה הושלמה. אפשר להעתיק את התוצאה למטה.', false, true);
+  } catch (e) { if (id === runId) setStatus(e.message || String(e), true); }
+}
+
+function drawArea(polys, keepView) {
+  areaSrc.clear();
+  const f = new ol.Feature(new ol.geom.MultiPolygon(mapCoords(polys, c => llToMap(itmToLl(c)))));
+  areaSrc.addFeature(f);
+  if (!keepView) map.getView().fit(f.getGeometry().getExtent(), { padding: [40, 40, 40, 40], maxZoom: 18, duration: 300 });
+}
+
+// ---------- cadastre WFS ----------
+async function wfsParcels(extent3857, count = MAX_PARCELS) {
+  const u = new URL(WFS);
+  Object.entries({ service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: 'parcel_all', outputFormat: 'application/json',
+    srsName: 'EPSG:3857', count, bbox: extent3857.map(v => v.toFixed(2)).join(',') + ',EPSG:3857' }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const r = await fetch(u); if (!r.ok) throw new Error('WFS ' + r.status);
+  const fc = await r.json();
+  return { features: fc.features || [], matched: fc.numberMatched };
+}
+const parcelItm = f => polygonsOf(f.geometry).map(p => mapCoords(p, c => llToItm(mapToLl(c))));
+const parcelId = p => ({ gush: p.gush_num, helka: p.parcel, gush_suffix: p.gush_suffix ?? 0 });
+
+async function parcelsFor(polys, uGeom, geos, toG, fromG) {
+  const ext = ol.extent.boundingExtent(polys.flat(2).map(c => llToMap(itmToLl(c))));
+  const { features, matched } = await wfsParcels(ext);
+  const list = [];
+  for (const f of features) {
+    const pp = parcelItm(f); if (!pp.length) continue;
+    const g = toG({ type: 'MultiPolygon', coordinates: pp });
+    let x = 0;
+    try { x = geos.GEOSIntersection(uGeom, g); const ov = x ? area(polygonsOf(fromG(x))) : 0;
+      if (ov >= SLIVER_M2) list.push({ ...parcelId(f.properties), overlap_m2: +ov.toFixed(1), parcel_pct: +(100 * ov / area(pp)).toFixed(1), _f: f }); }
+    finally { if (x) geos.GEOSGeom_destroy(x); geos.GEOSGeom_destroy(g); }
+  }
+  list.sort((a, b) => a.gush - b.gush || a.helka - b.helka);
+  for (const p of list) {
+    const f = new ol.format.GeoJSON().readFeature(p._f); f.set('label', `${p.gush}/${p.helka}`); parcelSrc.addFeature(f); delete p._f;
+  }
+  return { parcels: list, note: matched > features.length ? ` (${features.length} ראשונות מתוך ${matched} במלבן החוסם)` : '' };
+}
+
+// ---------- Nominatim ----------
+async function reverse(polys) {
+  const [lon, lat] = itmToLl(ol.extent.getCenter(ol.extent.boundingExtent(polys.flat(2))));
+  const r = await fetch(`${NOMINATIM}/reverse?format=jsonv2&zoom=18&accept-language=he&lat=${lat}&lon=${lon}`);
+  const j = await r.json(); return j.display_name || null;
+}
+
+// ---------- result ----------
+function writeOutput(a) {
+  const id = crypto.randomUUID();
+  const w = wkt(a.polys);
+  const obj = {
+    id, input_type: a.source.toLowerCase(), source_name: a.name,
+    srid: 2039, area_m2: +a.area.toFixed(1), address: a.address,
+    parcels: a.parcels, validated: true, checked_at: new Date().toISOString(), geometry_wkt: w
+  };
+  $('json').value = JSON.stringify(obj, null, 2);
+  const q = s => s == null ? 'NULL' : `'${String(s).replace(/'/g, "''")}'`;
+  $('sql').value = `-- Example PostGIS table: details (geom in EPSG:2039)
+INSERT INTO details (id, input_type, source_name, address, parcels, geom)
+VALUES (
+  ${q(id)},
+  ${q(obj.input_type)},
+  ${q(a.name)},
+  ${q(a.address)},
+  ${q(JSON.stringify(a.parcels.map(p => `${p.gush}/${p.helka}`)))}::jsonb,
+  ST_GeomFromText(${q(w)}, 2039)
+)
+RETURNING id;`;
+}
+
+// ---------- input 1: upload ----------
+$('file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) handleFile(f); });
+const drop = $('drop');
+drop.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+drop.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
+async function handleFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase(), name = file.name;
+  $('fileName').textContent = name;
+  clearOutput();
+  try {
+    setStatus(`קורא את ${name}…`);
+    let fc;
+    if (ext === 'dwg') fc = await readDwg(file, $('dxfCrs').value);
+    else if (ext === 'zip') fc = await readShp(file);
+    else if (ext === 'dxf') fc = await readDxf(file, $('dxfCrs').value);
+    else if (ext === 'geojson' || ext === 'json') fc = readGeoJson(JSON.parse(await file.text()));
+    else throw new Error('סוג קובץ לא נתמך.');
+    const feats = fc.features.filter(f => f.geometry);
+    const polysLl = feats.flatMap(f => polygonsOf(f.geometry));
+    const skipped = feats.filter(f => !polygonsOf(f.geometry).length).length;
+    run({ source: 'UPLOAD', name, polys: polysLl.map(p => mapCoords(p, llToItm)), skipped });
+  } catch (err) { setStatus(err.message || String(err), true); }
+}
+
+// Esri "Israeli_TM_Grid" .prj files carry no datum shift; shpjs would place them ~80 m off. Re-project those with the
+// page's EPSG:2039 definition (same correction as TerraCheck).
+const isItmPrj = t => /transverse[_ ]mercator/i.test(t) && /35\.2045169444/.test(t) && /219529\.584/.test(t);
+async function readShp(file) {
+  const buf = await file.arrayBuffer();
+  const zip = await (await lib('jszip')).default.loadAsync(buf);
+  const names = Object.keys(zip.files);
+  const prjName = names.find(n => /\.prj$/i.test(n));
+  if (!names.some(n => /\.shp$/i.test(n))) throw new Error('ב-ZIP אין קובץ ‎.shp‎.');
+  if (!prjName) throw new Error('ב-ZIP אין קובץ ‎.prj‎, ולכן מערכת הקואורדינטות לא ידועה.');
+  const prj = await zip.files[prjName].async('string');
+  const parsed = await (await lib('shp')).default(buf);
+  const features = (Array.isArray(parsed) ? parsed : [parsed]).flatMap(fc => fc.features);
+  if (isItmPrj(prj)) {
+    const toItm = proj4(prj);
+    for (const f of features) if (f.geometry) f.geometry.coordinates = mapCoords(f.geometry.coordinates, c => itmToLl(toItm.forward([c[0], c[1]])));
+  }
+  return { type: 'FeatureCollection', features };
+}
+function readGeoJson(d) {
+  const fc = d.type === 'FeatureCollection' ? d : d.type === 'Feature' ? { type: 'FeatureCollection', features: [d] } : { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: d }] };
+  const m = String(d.crs?.properties?.name || '').match(/(\d{4,5})$/);
+  const crs = m && !/CRS84/i.test(d.crs.properties.name) ? 'EPSG:' + m[1] : 'EPSG:4326';
+  if (crs !== 'EPSG:4326') {
+    if (!proj4.defs(crs)) throw new Error(`מערכת הקואורדינטות ${crs} אינה נתמכת (נתמכות 4326, 3857, 2039).`);
+    for (const f of fc.features) if (f.geometry) f.geometry.coordinates = mapCoords(f.geometry.coordinates, c => proj4(crs, 'EPSG:4326', [c[0], c[1]]));
+  }
+  return fc;
+}
+async function readDxf(file, crs) {
+  const { DxfParser } = await lib('dxf');
+  const dxf = new DxfParser().parseSync(await file.text());
+  const ents = (dxf.entities || []).map(e => ({ ...e, closed: Boolean(e.shape || e.closed) }));
+  return cadFeatures(ents, crs, 'DXF');
+}
+
+// DWG via libredwg-web (LibreDWG compiled to WebAssembly, GPL-3.0). The ~8 MB WASM loads only on the first DWG upload.
+const DWG_LIB = 'https://cdn.jsdelivr.net/npm/@mlightcad/libredwg-web@0.9.10';
+let dwgP = null;
+async function readDwg(file, crs) {
+  setStatus('טוען קורא DWG (כ-8MB, פעם אחת בלבד)…');
+  const reader = await (dwgP ??= (async () => {
+    const m = await import(DWG_LIB + '/dist/libredwg-web.js');
+    return { m, lib: await m.LibreDwg.create(DWG_LIB + '/wasm') };
+  })().catch(e => { dwgP = null; throw e; }));
+  setStatus(`קורא את ${file.name}…`);
+  const data = reader.lib.dwg_read_data(await file.arrayBuffer(), reader.m.Dwg_File_Type.DWG);
+  if (!data) throw new Error('לא ניתן לפענח את קובץ ה-DWG.');
+  let db;
+  try { db = reader.lib.convert(data); } finally { reader.lib.dwg_free(data); }
+  const ents = (db.entities || []).map(e => {
+    const t = String(e.type).toUpperCase(), v = e.vertices || [];
+    const sameEnds = v.length > 2 && v[0].x === v.at(-1).x && v[0].y === v.at(-1).y;
+    if (t === 'LWPOLYLINE') return { ...e, closed: Boolean(e.flag & 512) || Boolean(e.flag & 1) || sameEnds };
+    if (t === 'POLYLINE2D') return { ...e, type: 'POLYLINE', closed: Boolean(e.flag & 1) || sameEnds };
+    return e;
+  });
+  return cadFeatures(ents, crs, 'DWG');
+}
+
+function cadFeatures(entities, crs, label) {   // closed polylines (with arc bulges) and circles become polygons
+  const toLl = c => crs === 'EPSG:4326' ? c : proj4(crs, 'EPSG:4326', c);
+  const features = [];
+  for (const e of entities) {
+    const t = String(e.type).toUpperCase(); let ring = null;
+    if ((t === 'LWPOLYLINE' || t === 'POLYLINE') && e.closed && e.vertices?.length >= 3) {
+      ring = []; const v = e.vertices;
+      for (let i = 0; i < v.length; i++) {
+        const a = v[i], b = v[(i + 1) % v.length], bulge = +a.bulge || 0;
+        ring.push([+a.x, +a.y]);
+        if (Math.abs(bulge) > 1e-10) {    // arc segment
+          const dx = b.x - a.x, dy = b.y - a.y, chord = Math.hypot(dx, dy); if (!chord) continue;
+          const theta = 4 * Math.atan(bulge), rad = chord * (1 + bulge * bulge) / (4 * Math.abs(bulge)), off = chord * (1 - bulge * bulge) / (4 * bulge);
+          const cx = (a.x + b.x) / 2 - dy / chord * off, cy = (a.y + b.y) / 2 + dx / chord * off, s = Math.atan2(a.y - cy, a.x - cx);
+          const n = Math.max(2, Math.ceil(Math.abs(theta) / (Math.PI / 36)));
+          for (let k = 1; k < n; k++) ring.push([cx + rad * Math.cos(s + theta * k / n), cy + rad * Math.sin(s + theta * k / n)]);
+        }
+      }
+      ring.push(ring[0]);
+    } else if (t === 'CIRCLE' && e.center && e.radius > 0) {
+      ring = Array.from({ length: 73 }, (_, k) => [e.center.x + e.radius * Math.cos(k * Math.PI / 36), e.center.y + e.radius * Math.sin(k * Math.PI / 36)]);
+      ring[72] = ring[0];
+    }
+    features.push({ type: 'Feature', geometry: ring ? { type: 'Polygon', coordinates: [ring.map(toLl)] } : { type: 'Point', coordinates: [0, 0] } });
+  }
+  if (!features.some(f => f.geometry.type === 'Polygon')) throw new Error(`לא נמצאו ב-${label} פוליליינים סגורים או עיגולים.`);
+  return { type: 'FeatureCollection', features };
+}
+
+// ---------- inputs 2 + 3: draw polygon / select parcels (active while their tab is open) ----------
+let mode = null, drawI = null;
+function setMode(m) {
+  mode = m;
+  if (drawI) { map.removeInteraction(drawI); drawI = null; }
+  drawSrc.clear(); picked.clear(); updatePicked();
+  cadastreLayer.setVisible(mode === 'parcel');   // cadastre shows only in the Parcels tab
+  if (mode === 'draw') {
+    drawI = new ol.interaction.Draw({ source: drawSrc, type: 'Polygon' });
+    drawI.on('drawstart', () => drawSrc.clear());
+    drawI.on('drawend', e => {
+      const ring = e.feature.getGeometry().getCoordinates().map(r => r.map(c => llToItm(mapToLl(c))));
+      run({ source: 'DRAW', name: 'פוליגון משורטט', polys: [ring] });
+    });
+    map.addInteraction(drawI);
+  }
+  if (mode === 'parcel') {
+    clearOutput(); setStatus('לחצו על חלקה במפה.');
+    const v = map.getView(); if (v.getZoom() < PARCEL_ZOOM) v.animate({ zoom: PARCEL_ZOOM, duration: 400 });   // keep the current centre
+  }
+}
+function updatePicked() {
+  $('pickedCount').textContent = `${picked.size} נבחרו`;
+  cadastreLayer.changed();
+}
+$('clearParcels').addEventListener('click', () => {
+  picked.clear(); updatePicked(); runId++; clearOutput(); setStatus('הבחירה נוקתה. לחצו על חלקה במפה.');
+});
+
+map.on('singleclick', e => {
+  if (mode !== 'parcel') return;
+  if (map.getView().getZoom() < PARCEL_ZOOM - 0.01) { setStatus('התקרבו עד שהחלקות מוצגות, ואז לחצו על חלקה.', true); return; }
+  const hit = map.forEachFeatureAtPixel(e.pixel, f => f, { layerFilter: l => l === cadastreLayer });
+  if (!hit) { setStatus('אין כאן חלקה. המתינו לטעינת החלקות ולחצו בתוך חלקה.', true); return; }
+  const key = hit.getId();
+  picked.has(key) ? picked.delete(key) : picked.set(key, hit.get('raw'));
+  updatePicked();
+  if (!picked.size) { runId++; clearOutput(); setStatus('לא נבחרו חלקות.'); return; }
+  const ids = [...picked.values()].map(f => `${f.properties.gush_num}/${f.properties.parcel}`);
+  run({ source: 'PARCELS', name: 'חלקות ' + ids.join(', '), polys: [...picked.values()].flatMap(parcelItm), keepView: true });
+});
+
+// ---------- search (navigation for everyone; creates the area in the Address tab) ----------
+$('searchForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (!q) return;
+  $('results').innerHTML = '';
+  try {
+    const r = await fetch(`${NOMINATIM}/search?format=jsonv2&limit=5&countrycodes=il&accept-language=he&q=${encodeURIComponent(q)}`);
+    const list = await r.json();
+    if (!list.length) { $('results').innerHTML = '<li class="muted">לא נמצאו תוצאות.</li>'; return; }
+    for (const item of list) {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.textContent = item.display_name;
+      b.addEventListener('click', () => pickResult(item));
+      li.appendChild(b); $('results').appendChild(li);
+    }
+  } catch (err) { $('results').innerHTML = `<li class="muted">החיפוש נכשל: ${err.message}</li>`; }
+});
+function pickResult(item) {
+  if (tab !== 'address') {
+    const [s, n, w, e] = item.boundingbox.map(Number);
+    map.getView().fit(ol.proj.transformExtent([w, s, e, n], 'EPSG:4326', 'EPSG:3857'), { maxZoom: 18, duration: 300 });
+    return;
+  }
+  const [cx, cy] = llToItm([+item.lon, +item.lat]), radius = Math.max(1, +$('buffer').value || 20);
+  const ring = Array.from({ length: 65 }, (_, k) => [cx + radius * Math.cos(k * Math.PI / 32), cy + radius * Math.sin(k * Math.PI / 32)]);
+  ring[64] = ring[0];
+  run({ source: 'ADDRESS', name: `${item.display_name} (חיץ ${radius} מ')`, address: item.display_name, polys: [[ring]] });
+}
+
+window.detailsPoc = { run };   // for testing
+</script>
+</body>
+</html>
