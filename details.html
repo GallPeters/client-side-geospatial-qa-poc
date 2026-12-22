@@ -5,11 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>פרטים</title>
   <link rel="icon" href="terracheck-icon.png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700&display=swap">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.6.1/ol.css">
-  <script defer src="https://cdn.jsdelivr.net/npm/ol@10.6.1/dist/ol.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/ol-mapbox-style@12.5.0/dist/olms.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/proj4@2.12.1/dist/proj4.js"></script>
+  <!-- All libraries and fonts are self-hosted in vendor/ (tools/vendor-libs.py): no public CDN. -->
+  <link rel="stylesheet" href="vendor/fonts/heebo/400.css">
+  <link rel="stylesheet" href="vendor/fonts/heebo/600.css">
+  <link rel="stylesheet" href="vendor/fonts/heebo/700.css">
+  <link rel="stylesheet" href="vendor/ol/ol.css">
+  <script defer src="vendor/ol/ol.js"></script>
+  <script defer src="vendor/ol-mapbox-style/olms.js"></script>
+  <script defer src="vendor/proj4/proj4.js"></script>
   <style>
     :root { --ink:#17202a; --muted:#5b6672; --line:#d8dde3; --bg:#f6f7f9; --accent:#0b63ce; --ok:#1d7a3e; --bad:#c2121f; }
     * { box-sizing:border-box; }
@@ -195,11 +198,11 @@ const mapToLl = c => ol.proj.toLonLat(c);
 const llToMap = c => ol.proj.fromLonLat(c);
 
 const LIBS = {
-  shp: 'https://cdn.jsdelivr.net/npm/shpjs@6.1.0/+esm',
-  jszip: 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm',
-  dxf: 'https://cdn.jsdelivr.net/npm/dxf-parser@1.1.2/+esm',
-  geos: 'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/geos.esm.js',
-  geosHelpers: 'https://cdn.jsdelivr.net/npm/geos-wasm@3.1.1/build/package/helpers/geos.helpers.esm.js'
+  shp: './vendor/esm/shpjs@6.1.0.js',
+  jszip: './vendor/esm/jszip@3.10.1.js',
+  dxf: './vendor/esm/dxf-parser@1.1.2.js',
+  geos: './vendor/geos-wasm/geos.esm.js',
+  geosHelpers: './vendor/geos-wasm/helpers/geos.helpers.esm.js'
 };
 const libs = {};
 const lib = k => libs[k] ??= import(LIBS[k]).catch(e => { delete libs[k]; throw e; });
@@ -245,7 +248,8 @@ const map = new ol.Map({
     new ol.layer.Vector({ source: drawSrc })],
   view: new ol.View({ center: llToMap([34.85, 31.9]), zoom: 8 })
 });
-olms.apply(base, 'https://tiles.openfreemap.org/styles/bright').catch(() => setStatus('מפת הרקע לא נטענה.', true));
+// label fonts from vendor/fonts (olms would otherwise fetch them from jsDelivr)
+olms.apply(base, 'https://tiles.openfreemap.org/styles/bright', { webfonts: './vendor/fonts/{font-family}/{fontweight}{-fontstyle}.css' }).catch(() => setStatus('מפת הרקע לא נטענה.', true));
 
 // ---------- UI helpers ----------
 function setStatus(text, err = false, done = false) { $('status').textContent = text; $('status').className = err ? 'err' : done ? 'done' : 'muted'; }

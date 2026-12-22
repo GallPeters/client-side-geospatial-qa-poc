@@ -1,0 +1,7 @@
+/**
+ * Bundled by jsDelivr using Rollup v4.62.2 and esbuild v0.28.1.
+ * Original file: /npm/but-unzip@0.1.4/index.browser.min.mjs
+ *
+ * Do NOT use SRI with dynamically generated files! More information: https://www.jsdelivr.com/using-sri-with-dynamic-files
+ */
+var u,c="deflate-raw",g=self.DecompressionStream;try{new g(c),u=async e=>{let t=new g(c),r=t.writable.getWriter(),s=t.readable.getReader();r.write(e),r.close();let l,a=[],i=0,f=0,n;for(;!(n=await s.read()).done;)l=n.value,a.push(l),i+=l.length;return a.length-1?(l=new Uint8Array(i),a.map(o=>{l.set(o,f),f+=o.length}),l):a[0]}}catch{}var z=new TextDecoder,d=e=>{throw new Error("but-unzip~"+e)},h=e=>z.decode(e),A=e=>{let t=e.length-20,r=Math.max(t-65516,2);for(;(t=e.lastIndexOf(80,t-1))!==-1&&!(e[t+1]===75&&e[t+2]===5&&e[t+3]===6)&&t>r;);return t};function*m(e,t=u){let r=A(e);r===-1&&d(2);let s=(n,o)=>e.subarray(r+=n,r+=o),l=new DataView(e.buffer,e.byteOffset),a=n=>l.getUint16(n+r,!0),i=n=>l.getUint32(n+r,!0),f=a(10);for(f!==a(8)&&d(3),r=i(16);f--;){let n=a(10),o=a(28),b=a(30),p=a(32),y=i(20),x=i(42),v=h(s(46,o)),D=h(s(b,p)),U=r,w;r=x,w=s(30+a(26)+a(28),y),yield{filename:v,comment:D,read:()=>n&8?t(w):n?d(1):w},r=U}}var E=(...e)=>[...m(...e)];export{u as inflateRaw,m as iter,E as unzip};

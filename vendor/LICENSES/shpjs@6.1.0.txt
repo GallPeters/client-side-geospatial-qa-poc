@@ -1,0 +1,1 @@
+shpjs@6.1.0: MIT (package.json; the package ships no licence file)
