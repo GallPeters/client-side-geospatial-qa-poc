@@ -478,7 +478,8 @@ async function readDxf(file, crs) {
 }
 
 // DWG via libredwg-web (LibreDWG compiled to WebAssembly, GPL-3.0). The ~8 MB WASM loads only on the first DWG upload.
-const DWG_LIB = 'https://cdn.jsdelivr.net/npm/@mlightcad/libredwg-web@0.9.10';
+// Self-hosted 0.9.10, rebuilt without eval so the CSP needs no 'unsafe-eval' (see vendor/libredwg-web/README.md).
+const DWG_LIB = new URL('vendor/libredwg-web', location.href).href;
 let dwgP = null;
 async function readDwg(file, crs) {
   setStatus('טוען קורא DWG (כ-8MB, פעם אחת בלבד)…');
